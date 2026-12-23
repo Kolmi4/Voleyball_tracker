@@ -35,7 +35,7 @@ def one(f):
     i = inl.ravel() > 0
     r = np.linalg.norm(cv2.perspectiveTransform(src[None], H)[0] - dst, axis=1)
     s = dst[:, 1] > 380 * SC
-    return H, (i.sum(), (i & s).sum(), i.mean(), np.median(r[i]), np.median(r[s]) if s.any() else -1)
+    return H, (i.sum(), (i & s).sum(), i.mean(), np.median(r[i]), np.median(r[s]) if s.any() else np.nan)
 
 def dopln(H):
     """Snímky bez registrace převezmou nejbližší platnou, ať jeden špatný snímek neshodí celý běh. Vrací (H, čísla doplněných)."""

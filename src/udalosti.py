@@ -64,7 +64,7 @@ def analyze(motion, ball, players):
     a, H, SC, F, P = load(motion, ball); PL = pickle.load(open(players, 'rb')); L = flights(F, P)
     if not L: return [], []
     def box(k, t):
-        w = [q for q in range(int(t) - 30, int(t) + 31) if k in PL.get(q, {})]
+        w = [q for q in range(max(a, int(t) - 30), min(a + len(H), int(t) + 31)) if k in PL.get(q, {})]
         mx = np.median([PL[q][k][1][0] for q in w]) if w else 0              # skok do strany = rámeček na chvíli patřil jinému hráči
         f = [q for q in w if abs(q - t) <= 15 and abs(PL[q][k][1][0] - mx) < 1.5]
         if not f: return None

@@ -143,8 +143,10 @@ def stranka(s, pol, J, nazev):
 <h2>Průběh</h2><div class="w"><table><thead><tr><th>#</th><th>Čas</th><th>Podání</th><th>Délka</th><th>Přelety</th><th>Bod</th><th>Zdroj</th><th>Skóre</th></tr></thead><tbody>{vt}</tbody></table></div></main></html>'''
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(); [a.add_argument(n) for n in ('udalosti', 'players', 'vystup')]; a.add_argument('--strany'); a.add_argument('--jmena', default=''); a.add_argument('--nazev', default='Zápas'); a = a.parse_args()
-    J = {k: k for k in ID} | dict(x.split('=') for x in a.jmena.split(',') if x); st = 'auto' if a.strany == 'auto' else [int(x) for x in (a.strany or '').split(',') if x]
+    a = argparse.ArgumentParser(); [a.add_argument(n) for n in ('udalosti', 'players', 'vystup')]; a.add_argument('--strany'); a.add_argument('--jmena', default=''); a.add_argument('--nazev', default='Zápas'); ap, a = a, a.parse_args()
+    jm = [x.split('=', 1) for x in a.jmena.split(',') if x]
+    if any(len(x) < 2 or x[0] not in ID for x in jm): ap.error('--jmena má tvar A1=Petr,A2=Jan,B1=Karel,B2=Honza')
+    J = {k: k for k in ID} | dict(jm); st = 'auto' if a.strany == 'auto' else [int(x) for x in (a.strany or '').split(',') if x]
     d = json.load(open(a.udalosti, encoding='utf-8')); s = statistiky(d['surove'], st, d.get('skoky', ())); pol = polohy(pickle.load(open(a.players, 'rb')), s['vymeny'])
     open(a.vystup, 'w', encoding='utf-8').write(stranka(s, pol, J, a.nazev))
     json.dump({k: v for k, v in s.items()} | dict(jmena=J, metry={k: round(pol[k]['m'], 1) for k in ID}), open(a.vystup.rsplit('.', 1)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

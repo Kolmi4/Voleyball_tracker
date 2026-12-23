@@ -1,10 +1,12 @@
 """Neobvyklé vstupy z revize kódu. Spuštění: python tests/test_vstupy.py"""
-import os, sys, tempfile
+import os, subprocess, sys, tempfile
 K = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'); sys.path[:0] = [K, os.path.join(K, 'calibration')]
 sys.argv = sys.argv[:1]
 import numpy as np
 from evaluate_udalosti import paruj
 from udalosti import segments
+from skoky import najdi
+from players import G
 from zaber import nacti
 import motion
 
@@ -28,6 +30,16 @@ def test_neregistrovany_snimek():
 def test_chybejici_snimek():
     try: nacti(os.path.join(tempfile.gettempdir(), 'neni_00001.jpg')); assert False
     except FileNotFoundError as e: assert 'neni_00001.jpg' in str(e)
+
+def test_dva_ramecky_v_jednom_snimku():
+    import cv2
+    x, y = cv2.perspectiveTransform(np.float64([[[4, 4]]]), np.linalg.inv(G))[0, 0]; r = (0, x - 40, y - 30, 80, 30, .9); PL = {f: {'A1': ((0, 0, 0, 0), (4., 4.))} for f in range(6)}
+    ležel = lambda n, k: najdi(np.array([np.eye(3)] * 6), 0, 1, {f: [r] * k if f < n else [] for f in range(6)}, PL)
+    assert ležel(2, 2) == [] and [s['kdo'] for s in ležel(4, 1)] == ['A1']      # 2 snímky po 2 rámečcích nejsou 4 snímky
+
+def test_chybna_jmena():
+    for j in ('A1', 'X9=Petr'):
+        v = subprocess.run([sys.executable, os.path.join(K, 'statistiky.py'), 'x', 'x', 'x', '--jmena', j], capture_output=True); assert v.returncode == 2 and b'Traceback' not in v.stderr
 
 if __name__ == '__main__':
     for n, t in list(globals().items()):
