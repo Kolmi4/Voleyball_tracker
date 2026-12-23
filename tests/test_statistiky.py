@@ -27,6 +27,8 @@ def test_autor():
     assert a('A1', bod='A') == ('eso', 'A1', None) and a('B2', bod='A') == ('chyba', 'B2', 'podání')
     assert a('A1', 'B2', 'B1', 'B2h', bod='B', dopad=[3, 3]) == ('utok', 'B2', None) and a('A1', 'B2', 'B1', 'B2h', bod='A', dopad=[3, -1]) == ('chyba', 'B2', 'útok')
     assert a('A1', 'B2', 'B1', bod='A', dopad=[3, 12]) == ('chyba', 'B1', 'nahrávka') and a('A1', 'B2', 'B1', 'B2', 'B1', bod='A') == ('chyba', 'B2', 'třetí dotek nešel přes síť')
+    assert rozbor(v(0, 'A1', 'B2', 'A2', bod='B', dopad=[6.8, 8.8]))[1:] == ('utok', 2)      # těsně za sítí a bod soupeře = síť nepřeletěl
+    assert rozbor(v(0, 'A1', 'B2', 'A2', bod='B', dopad=[7.8, 12]))[1:] == ('chyba', 3)      # těsně u čáry a bod soupeře = aut
     assert all(r['zmena'] is None for r in statistiky([v(100 + 400 * i, 'A1', bod='A') for i in range(8)])['vymeny'])      # strany se nemění ani po 7 bodech
 
 def test_celkem():

@@ -35,7 +35,7 @@ def rozbor(r):
         A.append((posl['kdo'], 'podani_chyby')); return A, 'chyba', prelety
     if w == p: utok(posl); utok(posl, '_body'); return A, 'utok', prelety + 1       # míč šel přes síť a soupeř ho už nezahrál
     if z and len(po) == 1: A.append((posl['kdo'], 'prijem_chyby')); A.append((D[0]['kdo'], 'esa')); return A, 'eso', prelety
-    g = r.get('dopad'); venku = g is not None and (g[1] < 8) != (p == 'A')          # dopad na půlce soupeře = poslední dotek šel přes síť
+    g = r.get('dopad'); venku = g is not None and (g[1] < 8) != (p == 'A') and min(g[0], 8 - g[0], g[1], 16 - g[1]) < abs(g[1] - 8)      # dopad v kurtu soupeře by byl bod: buď byl těsně v autu, nebo síť nepřeletěl, platí to bližší
     if N[len(D) - 1] >= 3 or venku: utok(posl); utok(posl, '_chyby'); return A, 'chyba', prelety + venku
     if N[len(D) - 1] == 1: utok_soupere = D[-2] if len(D) > 1 else None; A.extend([(utok_soupere['kdo'], 'utok_body')] + ([(utok_soupere['kdo'], 'smec_body')] if utok_soupere['horem'] else []) if utok_soupere else []); return A, 'utok', prelety
     A.append((posl['kdo'], 'jine_chyby')); return A, 'chyba', prelety      # pokažená nahrávka

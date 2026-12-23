@@ -1,14 +1,14 @@
 """Neobvyklé vstupy z revize kódu. Spuštění: python tests/test_vstupy.py"""
 import os, subprocess, sys, tempfile
-K = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'); sys.path[:0] = [K, os.path.join(K, 'calibration')]
+K = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'); sys.path[:0] = [K, os.path.join(K, 'calibration'), os.path.join(K, 'tracking')]
 sys.argv = sys.argv[:1]
 import numpy as np
 from evaluate_udalosti import paruj
-from udalosti import segments
+from udalosti import segments, za_carou
 from skoky import najdi
 from players import G
 from zaber import nacti
-import motion
+import ball_motion, motion
 
 def test_kratka_draha():
     for n in range(5): assert segments(np.arange(n), np.zeros((n, 2))) == []
@@ -26,6 +26,14 @@ def test_neregistrovany_snimek():
     motion.feats = lambda _: [(np.zeros((1, 2), np.float32), None)]
     try: H, q = motion.one(0); assert H is None and q[0] == 0
     finally: motion.feats = f
+
+def test_utok_ke_kamere():
+    x = np.array([[662, 301], [656, 307], [649, 312], [640, 320], [632, 329], [623, 340], [612, 354], [601, 371], [588, 389], [573, 412], [556, 440], [537, 473], [514, 515], [486, 569], [452, 633.]])      # skutečný útok do autu, IMG_8861 1733-1747
+    C = np.zeros((20, 2, 3)); C[:, 0] = (100, 100, 5); C[:, 1, 2] = -50; C[:15, 1] = np.c_[x, np.full(15, 45)]; ball_motion.SC = 1.0
+    T, keep = ball_motion.track(C); assert keep[:15].all() and np.allclose(T[:15, :2], x)
+
+def test_za_carou():
+    assert za_carou([(3, .5), (2.6, -.1), (2, -.5)]) == (2.6, -.1) and za_carou([(1.3, -27), (3, 2)]) is None and za_carou([]) is None
 
 def test_chybejici_snimek():
     try: nacti(os.path.join(tempfile.gettempdir(), 'neni_00001.jpg')); assert False

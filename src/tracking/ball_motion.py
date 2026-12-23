@@ -8,6 +8,8 @@ from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou s
 X0, Y0, W, HH = V['mic']      # výřez; všechny rozměry v 1280x720, SC je převádí na skutečné rozlišení
 SC = 1.0
 K = 8
+VMAX = 80      # nejvyšší běžná rychlost míče na snímek v 1280x720; těsně u kamery má prudký útok přes 70
+ODCH = .2      # povolená odchylka od paraboly jako podíl rychlosti: míč letící ke kameře se v obraze zvětšuje a zrychluje
 
 def load(a):
     f, H = a
@@ -36,11 +38,11 @@ def cand(t):
 def link(C):
     P = C[..., :2]; s = -np.clip(C[..., 2], 0, 60) / 10
     n = len(C); V = s[0][:, None] + s[1][None]; B = []
-    d = np.linalg.norm(P[1][None] - P[0][:, None], axis=-1); V = V + np.where(d > 45, 6, 0)
+    d = np.linalg.norm(P[1][None] - P[0][:, None], axis=-1); V = V + np.where(d > VMAX, 6, 0)
     for t in range(2, n):
         acc = np.linalg.norm(P[t][None, None] - 2 * P[t-1][None, :, None] + P[t-2][:, None, None], axis=-1)
         v = np.linalg.norm(P[t][None] - P[t-1][:, None], axis=-1)
-        c = V[:, :, None] + np.minimum(acc / 5, 5) + np.where(v > 45, 6, 0)[None]
+        c = V[:, :, None] + np.minimum(acc / np.maximum(5, ODCH * v), 5) + np.where(v > VMAX, 6, 0)[None]
         B.append(c.argmin(0)); V = c.min(0) + s[t][None]
     j, k = np.unravel_index(V.argmin(), V.shape); path = [k, j]
     for b in B[::-1]: path.append(b[path[-1], path[-2]])
@@ -56,7 +58,8 @@ def track(C, smin=0):
             if len(i) >= 4:
                 e = [abs(np.polyval(np.polyfit(i - t, T[i, d], 2 if len(i) > 4 else 1), 0) - T[t, d]) for d in (0, 1)]
                 best = min(best, np.hypot(*e))
-        keep[t] = best < 6
+        v = np.hypot(*(T[t, :2] - T[t-1, :2])) if t and ok[t-1] else 0
+        keep[t] = best < (max(6, ODCH * v) if v < VMAX else 6)
     return T * (SC, SC, 1), keep
 
 def demote(C, H, a, yolox):
@@ -72,6 +75,10 @@ def demote(C, H, a, yolox):
     for i, h in enumerate(H):
         q = sorted([d for d in det[a + i] if d[0] == 32 and d[5] > .1], key=lambda d: -d[5])[:2]
         for j, d in enumerate(q): E[i, j] = (*cv2.perspectiveTransform(np.float64([[[d[1]+d[3]/2, d[2]+d[4]/2]]]), h)[0, 0], 30 + 30 * d[5])
+    v = E[:, 0, 2] > 0
+    for i in range(1, len(E) - 1):                # jediný vynechaný snímek (míč za nohou hráče): bod doprostřed, jinak se dráha přetrhne
+        m = (E[i-1, 0, :2] + E[i+1, 0, :2]) / 2
+        if v[i-1] and v[i+1] and not v[i] and np.hypot(*(E[i+1, 0, :2] - m)) < VMAX * SC and not ((np.linalg.norm(C[i, :, :2] - m, axis=1) < 15 * SC) & (C[i, :, 2] > 0)).any(): E[i, 0] = (*m, 10)
     return np.concatenate([C, E], 1)
 
 def run(motion, out, yolox):

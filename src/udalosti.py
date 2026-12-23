@@ -46,6 +46,10 @@ def gexp(y):
     """Očekávané zrychlení míče v px/snímek^2 ve hloubce y metrů: měřítko z šířky kurtu v obraze."""
     y = float(np.clip(y, -3, 19)); return np.linalg.norm(warp(GI, (8, y)) - warp(GI, (0, y))) / 8 * 9.81 / FPS ** 2
 
+def za_carou(Q):
+    """První bod dráhy za koncovou čárou u kamery. Míč ve vzduchu se na písek promítá dál od kamery, než opravdu je, takže je za čárou jistě. Pod -3 m jde o míč nad obzorem."""
+    return next((q for q in Q if -3 < q[1] < 0), None)
+
 def flights(F, P):
     """Lety mezi zlomy: (začátek, konec, g na začátku, g na konci, rychlost na začátku a konci). Navazující paraboly se spojí."""
     L = []
@@ -85,6 +89,7 @@ def analyze(motion, ball, players):
     if L: N.append(dict(t=L[-1]['b'], p=L[-1]['p1'], i=L[-1], o=None))
     def cost(nd):
         E = {}
+        lety = [(fl, key) for fl, key in ((nd['i'], 'g1'), (nd['o'], 'g0')) if fl and (key == 'g1' or fl[key] < gexp(0))]      # po úderu rychleji než kdekoli na kurtu = útok letí ke kameře a hloubku úderu neprozradí
         for k in IDS + ('zem',):
             e = 0
             if k == 'zem': y = warp(G, nd['p'])[1]; e = 1.0 if nd['i'] and -4 < y < 20 else 99
@@ -94,14 +99,12 @@ def analyze(motion, ball, players):
                     f = [q for q in PL if k in PL[q] and abs(q - nd['t']) < 60]
                     if not f: E[k] = 6.; continue
                     g = PL[min(f, key=lambda q: abs(q - nd['t']))][k][1]; e = 1.0; y = g[1]
-                    for fl, key in ((nd['i'], 'g1'), (nd['o'], 'g0')):
-                        if fl: e += 1.5 * min(2, abs(np.log(fl[key] / gexp(y))))
+                    for fl, key in lety: e += 1.5 * min(2, abs(np.log(fl[key] / gexp(y))))
                     E[k] = e; continue
                 top, foot, g = b; h = foot[1] - top[1]; y = g[1]
                 dx, dy = nd['p'][0] - top[0], nd['p'][1] - top[1]          # ruce: od půl výšky nad hlavou po pás
                 e = 3 * max(0, abs(dx) / h - .25) + 3 * max(0, -dy / h - .45, dy / h - .45)
-            for fl, key in ((nd['i'], 'g1'), (nd['o'], 'g0')):
-                if fl: e += 1.5 * min(2, abs(np.log(fl[key] / gexp(y))))
+            for fl, key in lety: e += 1.5 * min(2, abs(np.log(fl[key] / gexp(y))))
             E[k] = e
         return E
     # nejlevnější posloupnost; stav = (hráč, kolikátý dotek strany) nebo dopad 'zem'
@@ -126,8 +129,10 @@ def analyze(motion, ball, players):
     for t, (nd, j) in enumerate(zip(N, path[::-1])):
         k, c = ST[j]; second = min(M[t][u] for u, q in enumerate(ST) if q[0] != k)       # nejlepší posloupnost s někým jiným
         jist = round(float(1 / (1 + np.exp(M[t][j] - second))), 2)
-        if nd['o'] is None and k != 'zem': k = 'ztracen'                    # míč po letu zmizel, dotek není doložený
-        misto = None if k == 'ztracen' else warp(G, nd['p']) if k == 'zem' else (box(k, nd['t']) or (0, 0, None))[2]      # nevidět hráče = místo neznámé
+        za = None
+        if nd['o'] is None and k != 'zem':                                  # míč po letu zmizel, dotek není doložený
+            za = za_carou([warp(G, p) for f, p in zip(F, P) if 0 < f - nd['t'] <= 10]); k = 'ztracen' if za is None else 'zem'
+        misto = None if k == 'ztracen' else za if za is not None else warp(G, nd['p']) if k == 'zem' else (box(k, nd['t']) or (0, 0, None))[2]      # nevidět hráče = místo neznámé
         ev.append(dict(snimek=round(nd['t']), kdo=k, poradi=c, jistota=jist, novy=nd['i'] is None, misto=misto if misto is None else [round(float(q), 1) for q in misto], horem=horem(k, nd['t'], nd['p']) if k in IDS else None))
     for q, e in zip(ev, ev[1:]):
         if q['novy'] and q['kdo'] == e['kdo'] and e['kdo'] in IDS: q['kdo'] = 'nadhoz'; e['novy'] = True; e['poradi'] = 1

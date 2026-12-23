@@ -96,6 +96,9 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Zbývá: 16 doteků navíc na IMG_8860 (3 uvnitř výměn), 2 nenalezené doteky, poslední výměna videa nemá kontrolu dalším podáním.
 - Testy pravidel: `python tests/test_vymeny.py`, neobvyklé vstupy: `python tests/test_vstupy.py`.
 - Přelety se od revize kódu měří mírněji: nenalezený dotek mezi dvěma správnými už přelet nekazí. Stejný výstup na IMG_8860 pak dá 7/9, navíc 0.
+- Slepý test na celém IMG_8861 (0–1848, zápis hotový před spuštěním, kód `b9a4acd`): doteky 22/22, hráč 21/22, výměny 3/3, podávající 3/3, vítěz 2/3. Nových je z toho jen 4 doteků a 1 celá výměna, ty byly správně všechny.
+- Po opravách podle tohoto testu (už není nezávislý): hráč 22/22, vítěz 3/3, míč 139/148 místo 136/148. Dráha míče počítá s tím, že u kamery je v obraze rychlejší, a míč za koncovou čárou u kamery je aut.
+- Známé omezení: při pohybu kamery mezi výměnami se vyrovnání řídí pozadím a koncová čára u kamery ujede (v IMG_8861 o 24 až 35 px z 720). Pomůže stativ.
 - Vzdálený jistý hráč se v `players.py` přiřazuje schválně levněji než výpadek. S dražší cenou vyjde na IMG_8860 hráč 14/17 a vítěz 6/7.
 
 ## Skóre a statistiky
