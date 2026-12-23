@@ -31,6 +31,12 @@ def test_autor():
     assert rozbor(v(0, 'A1', 'B2', 'A2', bod='B', dopad=[7.8, 12]))[1:] == ('chyba', 3)      # těsně u čáry a bod soupeře = aut
     assert all(r['zmena'] is None for r in statistiky([v(100 + 400 * i, 'A1', bod='A') for i in range(8)])['vymeny'])      # strany se nemění ani po 7 bodech
 
+def test_skok_patri_nejblizsi_stope():
+    import cv2, numpy as np; from skoky import najdi; from players import G
+    def r(x): u, w = cv2.perspectiveTransform(np.float64([[[x, 4]]]), np.linalg.inv(G))[0, 0]; return (0, u - 40, w - 30, 80, 30, .9)
+    PL = {f: {'A1': ((0, 0, 0, 0), (3., 4.)), 'A2': ((0, 0, 0, 0), (4.2, 4.))} for f in range(8)}      # dva ležící hráči 1,2 m od sebe
+    s = najdi(np.array([np.eye(3)] * 8), 0, 1, {f: [r(3), r(4.2)] if f == 0 else [r(4.2)] for f in range(8)}, PL); assert [q['kdo'] for q in s] == ['A2']      # A1 hned vstal, dál leží jen A2
+
 def test_celkem():
     h = statistiky([v(100, 'A1', 'B2', 'B1', bod='A', dopad=[3, 12]), v(500, 'A1', 'B2', 'B1', 'B2', 'B1', 'A2', bod='A'), v(900, 'A1', 'B2')])['hraci']
     assert [h[k]['doteky'] for k in ('A1', 'A2', 'B1', 'B2')] == [3, 0, 2, 4] and h['B1']['jine_chyby'] == h['B2']['jine_chyby'] == 1      # čtvrtý dotek ani nic po něm se nepočítá

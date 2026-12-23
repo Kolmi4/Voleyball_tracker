@@ -13,7 +13,7 @@ def najdi(H, start, SC, det, PL):
             if c or s < .15 or w < hh: continue
             g = cv2.perspectiveTransform(np.float64([[[x + w/2, y + hh]]]), M @ h)[0, 0]
             if not (-1.5 < g[0] < 9.5 and -3 < g[1] < 19): continue
-            r = next((r for r in L if 0 < f - r[-1][0] <= 8 and vzdal(r[-1][1], g) < 1.5), None)
+            r = min((r for r in L if 0 < f - r[-1][0] <= 8 and vzdal(r[-1][1], g) < 1.5), key=lambda r: vzdal(r[-1][1], g), default=None)
             r.append((f, g, w / hh)) if r else L.append([(f, g, w / hh)])
     for r in L:
         if len(r) < 4 or max(e[2] for e in r) < 1.2: continue

@@ -1,7 +1,7 @@
 """Statistiky zápasu z výměn: tým, hráč, zdroje bodů, heatmapa a metry. Definice jsou v ZADANI.md.
 Použití: statistiky.py udalosti.json players.pkl výstup.html [--strany 1234,5678|auto] [--jmena "A1=Petr,A2=Jan"]
 Bez --strany týmy strany nemění; jinak snímky výměn, nebo auto podle počtu bodů. Jména A1-B2 platí pro rozestavení na začátku videa."""
-import argparse, base64, cv2, html, json, numpy as np, pickle
+import argparse, base64, cv2, html, json, numpy as np, os, pickle
 from udalosti import FPS, vitezove
 from skore import spocti
 ID = ('A1', 'A2', 'B1', 'B2')
@@ -149,5 +149,5 @@ if __name__ == '__main__':
     J = {k: k for k in ID} | dict(jm); st = 'auto' if a.strany == 'auto' else [int(x) for x in (a.strany or '').split(',') if x]
     d = json.load(open(a.udalosti, encoding='utf-8')); s = statistiky(d['surove'], st, d.get('skoky', ())); pol = polohy(pickle.load(open(a.players, 'rb')), s['vymeny'])
     open(a.vystup, 'w', encoding='utf-8').write(stranka(s, pol, J, a.nazev))
-    json.dump({k: v for k, v in s.items()} | dict(jmena=J, metry={k: round(pol[k]['m'], 1) for k in ID}), open(a.vystup.rsplit('.', 1)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    json.dump({k: v for k, v in s.items()} | dict(jmena=J, metry={k: round(pol[k]['m'], 1) for k in ID}), open(os.path.splitext(a.vystup)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('sety', s['sety'], 'skóre', s['skore']); print(s['tymy']); [print(k, {c: v for c, v in s['hraci'][k].items() if v}, f"{pol[k]['m']:.0f} m, vidět {pol[k]['videt']}/{pol[k]['snimky']}") for k in ID]
