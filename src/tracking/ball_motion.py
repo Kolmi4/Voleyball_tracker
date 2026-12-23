@@ -2,25 +2,27 @@
 1) snímky stabilizované do reference, 2) rozdíl proti mediánu okolních snímků,
 3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
 5) vyřazení bodů, které neleží na lokální parabole."""
-import cv2, numpy as np, pickle, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V
+import cv2, numpy as np, pickle
 from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
-X0, Y0, W, HH = 380, 0, 560, 580
+X0, Y0, W, HH = V['mic']      # výřez; všechny rozměry v 1280x720, SC je převádí na skutečné rozlišení
+SC = 1.0
 K = 8
 
 def load(a):
     f, H = a
-    T = np.float64([[1, 0, -X0], [0, 1, -Y0], [0, 0, 1]])
-    return cv2.warpPerspective(cv2.imread(f'data/frames/{f:05d}.jpg'), T @ H, (W, HH), borderMode=cv2.BORDER_REPLICATE)
+    T = np.float64([[1, 0, -X0 * SC], [0, 1, -Y0 * SC], [0, 0, 1]])
+    return cv2.warpPerspective(cv2.imread(f'data/frames/{f:05d}.jpg'), T @ H, (round(W * SC), round(HH * SC)), borderMode=cv2.BORDER_REPLICATE)
 
 def disc(r):
-    n = int(r * 1.8) + 1; y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
-    i = (d <= r).astype(np.float32); o = ((d > r + 1) & (d <= r * 1.7 + 1)).astype(np.float32)
+    r *= SC; n = int(r * 1.8 + SC); y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
+    i = (d <= r).astype(np.float32); o = ((d > r + SC) & (d <= r * 1.7 + SC)).astype(np.float32)
     return i / i.sum(), o / o.sum()
 
 def cand(t):
     n = len(S); idx = [t + d for d in (-40, -32, -24, -16, -8, 8, 16, 24, 32, 40) if 0 <= t + d < n]
     bg = np.median(S[idx], axis=0)
-    D = cv2.GaussianBlur(np.abs(S[t].astype(np.float32) - bg).max(2), (3, 3), 0)
+    k = 2 * round(SC) + 1; D = cv2.GaussianBlur(np.abs(S[t].astype(np.float32) - bg).max(2), (k, k), 0)
     D = np.minimum(D, 60)                         # kontrast nad 60 už nepřidává jistotu
     best = np.full(D.shape, -1e9, np.float32)
     for r in (4, 5.5, 7, 9):
@@ -28,7 +30,7 @@ def cand(t):
     out = []
     for _ in range(K):
         _, v, _, (x, y) = cv2.minMaxLoc(best)
-        out.append((x + X0, y + Y0, v)); cv2.circle(best, (x, y), 9, -1e9, -1)
+        out.append((x + X0 * SC, y + Y0 * SC, v)); cv2.circle(best, (x, y), round(9 * SC), -1e9, -1)
     return out
 
 def link(C):
@@ -45,6 +47,7 @@ def link(C):
     return np.array(path[::-1])
 
 def track(C, smin=0):
+    C = C / (SC, SC, 1)                           # dráha se hodnotí v 1280x720
     p = link(C); T = C[np.arange(len(C)), p]; ok = T[:, 2] > smin; keep = ok.copy()
     for t in np.where(ok)[0]:                     # parabola v okně před / kolem / za bodem
         best = 99
@@ -54,7 +57,7 @@ def track(C, smin=0):
                 e = [abs(np.polyval(np.polyfit(i - t, T[i, d], 2 if len(i) > 4 else 1), 0) - T[t, d]) for d in (0, 1)]
                 best = min(best, np.hypot(*e))
         keep[t] = best < 6
-    return T, keep
+    return T * (SC, SC, 1), keep
 
 def demote(C, H, a, yolox):
     """Kandidát uvnitř rámečku osoby (hlava, lokty) ztrácí 25 bodů skóre; není vyřazen, míč může být v rukou."""
@@ -63,7 +66,7 @@ def demote(C, H, a, yolox):
         q = cv2.perspectiveTransform(C[i, None, :, :2], np.linalg.inv(h))[0]
         for c, x, y, w, hh, sc in det[a + i]:
             if c == 0 and sc > .3:
-                C[i, (q[:, 0] > x) & (q[:, 0] < x + w) & (q[:, 1] > y - 2) & (q[:, 1] < y + hh), 2] -= 25
+                C[i, (q[:, 0] > x) & (q[:, 0] < x + w) & (q[:, 1] > y - 2 * SC) & (q[:, 1] < y + hh), 2] -= 25
     # kandidáti obecného detektoru (dobrý tam, kde míč splývá s pozadím za sítí)
     E = np.zeros((len(C), 2, 3)); E[..., :2] = C[:, :1, :2]; E[..., 2] = -50
     for i, h in enumerate(H):
@@ -72,8 +75,8 @@ def demote(C, H, a, yolox):
     return np.concatenate([C, E], 1)
 
 def run(motion, out, yolox):
-    global S
-    z = np.load(motion); a = int(z['start']); H = z['H']
+    global S, SC
+    z = np.load(motion); a = int(z['start']); H = z['H']; SC = float(z['scale'])
     with Pool(4) as p: S = np.array(p.map(load, [(a + i, h) for i, h in enumerate(H)], chunksize=16))
     with Pool(4) as p: C = np.array(p.map(cand, range(len(S)), chunksize=8), np.float64)
     np.save(out.replace('.pkl', '_cand.npy'), C)

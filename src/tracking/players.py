@@ -1,16 +1,17 @@
 """Sledování 4 hráčů: poloha nohou v metrech na kurtu, 2 stopy na každé půlce, přiřazení podle předpovědi polohy.
 Kurt: x 0-8 m, y 0 (bližší koncová čára) - 16 m, síť y=8."""
-import cv2, numpy as np, pickle, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V
+import cv2, numpy as np, pickle
 from itertools import permutations
-REFC = np.float32([[144, 626], [1175, 614], [748, 365], [520, 367]])      # ručně v referenčním snímku 460
+REFC = np.float32(V['roh'])
 G = cv2.getPerspectiveTransform(REFC, np.float32([[0, 0], [8, 0], [8, 16], [0, 16]]))
 
 def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M=G):
-    z = np.load(motion); a = int(z['start']); det = pickle.load(open(yolox, 'rb')); R = {}; tr = {}; vel = {}; seen = {}; ht = {}
+    z = np.load(motion); SC = float(z['scale']); M = M @ np.diag([1/SC, 1/SC, 1]); a = int(z['start']); det = pickle.load(open(yolox, 'rb')); R = {}; tr = {}; vel = {}; seen = {}; ht = {}
     for i, h in enumerate(z['H']):
         P = M @ h; L = []
         for c, x, y, w, hh, s in det[a + i]:
-            if c or s < .15 or hh < 35: continue
+            if c or s < .15 or hh < 35 * SC: continue
             g = cv2.perspectiveTransform(np.float64([[[x + w/2, y + hh]]]), P)[0, 0]
             if -1.5 < g[0] < 9.5 and -3 < g[1] < 19: L.append((g, (x, y, w, hh, s)))
         R[a + i] = {}
@@ -31,7 +32,7 @@ def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M
                 if j < 0: continue
                 g, b = l[j]; n = i - seen[k]; x, y, w, hh, _ = b
                 # nohy zakryté bližším hráčem: rámeček je krátký, spodek dopočítat z obvyklé výšky
-                occ = any(o is not l[j] and o[1][1] + o[1][3] > y + hh + 5 and o[1][0] < x + w and o[1][0] + o[1][2] > x and o[1][1] < y + hh for o in L)
+                occ = any(o is not l[j] and o[1][1] + o[1][3] > y + hh + 5 * SC and o[1][0] < x + w and o[1][0] + o[1][2] > x and o[1][1] < y + hh for o in L)
                 if occ and k in ht and hh < .9 * ht[k]:
                     g = cv2.perspectiveTransform(np.float64([[[x + w/2, y + ht[k]]]]), P)[0, 0]
                 elif not occ: ht[k] = .95 * ht.get(k, hh) + .05 * hh
