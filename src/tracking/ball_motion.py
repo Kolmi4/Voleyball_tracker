@@ -3,7 +3,7 @@
 3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
 5) vyřazení bodů, které neleží na lokální parabole."""
 import cv2, numpy as np, pickle, sys
-from multiprocessing import Pool
+from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
 X0, Y0, W, HH = 380, 0, 560, 580
 K = 8
 

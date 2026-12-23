@@ -9,6 +9,16 @@ for st in (8, 16, 32):
     g.append(np.stack([xx, yy], -1).reshape(-1, 2)); s.append(np.full((n * n, 1), st))
 G, ST = np.concatenate(g), np.concatenate(s)
 
+def session(path='weights/yolox_m.onnx'):
+    """GPU, pokud je k dispozici (CUDA, na Windows DirectML), jinak CPU."""
+    if hasattr(ort, 'preload_dlls') and 'CUDAExecutionProvider' in ort.get_available_providers(): ort.preload_dlls()
+    want = [p for p in ('CUDAExecutionProvider', 'DmlExecutionProvider', 'CPUExecutionProvider') if p in ort.get_available_providers()]
+    o = ort.SessionOptions()
+    if 'DmlExecutionProvider' in want: o.enable_mem_pattern = False; o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    ses = ort.InferenceSession(path, o, providers=want)
+    print('výpočet běží na:', ses.get_providers()[0], flush=True)
+    return ses
+
 def detect(ses, im, tiles=TILES):
     out = []
     for x0, y0 in tiles:
@@ -27,7 +37,7 @@ def detect(ses, im, tiles=TILES):
     return res
 
 if __name__ == '__main__':
-    ses = ort.InferenceSession('weights/yolox_m.onnx', providers=['CPUExecutionProvider'])
+    ses = session()
     R = {}
     for f in range(A, B + 1):
         R[f] = detect(ses, cv2.imread(f'data/frames/{f:05d}.jpg'))
