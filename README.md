@@ -15,6 +15,7 @@ Složky `data/raw`, `data/frames`, `weights` a `out` je potřeba předem vytvoř
     python src/tracking/yolox.py 240 689 out/yolox.pkl
     python src/tracking/ball_motion.py out/motion.npz out/ball_motion.pkl out/yolox.pkl
     python src/tracking/players.py
+    python src/tracking/identita.py out/players.pkl out/players.pkl      # opraví prohozené spoluhráče podle oblečení
     python src/evaluate.py data/labels/ball_8861_240-689.csv out/yolox.pkl out/ball_motion.pkl
     python src/overlay.py 240 689 out/prekryv.mp4
 
@@ -48,3 +49,49 @@ Skripty se pouštějí ze složky `out/8862`, která má vlastní `data/frames`,
 
 Míč chybí hlavně při dotecích a před tmavým pruhem za sítí. Kalibrace platí jen v rámci jedné výměny.
 Videa, snímky a váhy modelů do gitu nepatří.
+
+## Fáze 1: události výměny (první krok)
+`src/udalosti.py` rozdělí dráhu míče na paraboly, zlomy bere jako doteky a hráče vybírá podle rukou, zdánlivého zrychlení míče a pravidel (3 doteky, nikdo dvakrát po sobě). Bod navrhne z dopadu a z toho, kdo podává příště.
+
+    python src/udalosti.py motion.npz ball_motion.pkl players.pkl udalosti.json      # se správnou proměnnou ZABER
+    python src/evaluate_udalosti.py data/labels/events_8862_0-1433.csv udalosti.json
+    python src/overlay.py 0 1433 video.mp4 motion.npz players.pkl ball_motion.pkl udalosti.json
+
+| Výměna | Doteky (do 0,2 s) | Správný hráč | Přelety sítě |
+|---|---|---|---|
+| IMG_8862, 730-1366 | 16/16 | 16/16 | 6/6 |
+| IMG_8861, 240-689 | 12/12 | 12/12 | 4/4 |
+| IMG_8861, 1500-1739 | 6/6 | 5/6 | 2/2, 1 navíc |
+
+**Pozor:** pravidla pro výběr hráče se upravovala podle těchto výměn (před úpravami 30/34). Nezávislý test je níže.
+Bod: jediná výměna s podáním i dopadem (IMG_8862) vyšla B. V obou úsecích IMG_8861 dopad není, bod zůstává neurčený.
+Konec se hlásí až při jasném dopadu (snímek 1389), i když míč byl mrtvý už kolem 1361. Přelet sítě se odvozuje ze změny strany doteků.
+
+### Nezávislý test: IMG_8860 (snímky 120-3135, sedm výměn, kód beze změny)
+| | Výsledek |
+|---|---|
+| Doteky do 0,2 s | 15/17, navíc 17 (většinou mimo hru) |
+| Správná strana / správný hráč | 14/17 / 10/17 |
+| Přelety sítě | 5/9, navíc 2 |
+| Vítěz výměny | 3/7 správně, 1 neurčený, 3 výměny nenalezené, žádný špatně |
+| Falešné výměny | 2, z toho jedna s návrhem bodu (jistota 0,55) |
+
+Hlavní příčiny: B1 a B2 se při pauze prohodili (3 z 5 špatných hráčů), výměna s jedním dotekem se zahazuje (podání do sítě), míč mimo výřez nebo ztracený v letu výměnu rozdělí, čtyři doteky a síť program nezná.
+U výměn 137 a 2918 je vítěz správně, ale místo dopadu ne. Vítěz výměny jde ověřit podle toho, kdo podává příště.
+IMG_8860 je tímto použité, další úpravy potřebují nové testovací video.
+
+### Po opravách (IMG_8860 už není nezávislý test, úpravy vznikly podle něj)
+| | IMG_8860 před | IMG_8860 po | Ostatní úseky po |
+|---|---|---|---|
+| Doteky do 0,2 s | 15/17 | 15/17 | 34/34 |
+| Správný hráč | 10/17 | 15/17 | 33/34 |
+| Přelety sítě | 5/9, navíc 2 | 6/9, navíc 1 | 12/12, navíc 1 |
+| Nalezené výměny / falešné | 4/7 / 2 | 7/7 / 0 | - |
+| Vítěz výměny | 3/7 | 7/7, jen z dopadu 5/7 | - |
+
+- `identita.py`: rozdíl vzhledu spoluhráčů se zjistí z celého videa, prohození se opraví zpětně. Kdyby byli oba oblečení stejně, nepomůže.
+- `players.py`: jasně viditelný hráč se nezahazuje, i když je daleko od obou stop.
+- Výměna začíná podáním (nadhoz a úder u koncové čáry), stačí jeden dotek, ztracený míč ji do 2 s nepřeruší, čtvrtý dotek je možný.
+- Vítěz podle dalšího podání platí jen do 30 s a na stejných stranách. Výměna stran hřiště zatím není ošetřená.
+- Zbývá: 16 doteků navíc na IMG_8860 (3 uvnitř výměn), 2 nenalezené doteky, poslední výměna videa nemá kontrolu dalším podáním.
+- Testy pravidel: `python tests/test_vymeny.py`.

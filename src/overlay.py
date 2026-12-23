@@ -1,9 +1,10 @@
-"""Video s překryvem: kurt, síť, 4 hráči, dráha míče a půdorys. Použití: overlay.py START END výstup"""
-import cv2, numpy as np, pickle, subprocess, sys
+"""Video s překryvem: kurt, síť, 4 hráči, dráha míče a půdorys. Použití: overlay.py START END výstup [motion.npz players.pkl ball_motion.pkl události.json]"""
+import cv2, json, numpy as np, pickle, subprocess, sys
 import os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tracking')); from players import G, V
 a, b, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
-z = np.load('out/motion.npz'); SC = float(z['scale']); u = lambda v: round(v * SC)      # rozměry v 1280x720
-PL = pickle.load(open('out/players.pkl', 'rb')); BL = pickle.load(open('out/ball_motion.pkl', 'rb'))
+D = sys.argv[4:] or ['out/motion.npz', 'out/players.pkl', 'out/ball_motion.pkl']; EV = json.load(open(D[3], encoding='utf-8')) if len(D) > 3 else dict(udalosti=[], vymeny=[])
+z = np.load(D[0]); SC = float(z['scale']); u = lambda v: round(v * SC)      # rozměry v 1280x720
+PL = pickle.load(open(D[1], 'rb')); BL = pickle.load(open(D[2], 'rb'))
 NET = np.float64([V['sit']]) * SC
 COL = {'A1': (255, 200, 0), 'A2': (80, 220, 80), 'B1': (80, 80, 255), 'B2': (255, 80, 220)}
 p = subprocess.Popen(f'ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s {u(1280)}x{u(720)} -r 30000/1001 -i - -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart {out}'.split(), stdin=subprocess.PIPE)
@@ -24,5 +25,8 @@ for f in range(a, b + 1):
         if q is not None and r is not None: cv2.line(im, tuple(map(int, q)), tuple(map(int, r)), (0, 0, 255), u(2), cv2.LINE_AA)
     if tr[-1] is not None: cv2.circle(im, tuple(map(int, tr[-1])), u(13), (0, 0, 255), u(2), cv2.LINE_AA)
     cv2.putText(im, f'{f}  mic: {"ano" if f in BL else "NENALEZEN"}', (u(15), u(700)), 0, .6*SC, (255, 255, 255), u(2), cv2.LINE_AA)
+    rows = [(f"{e['snimek']} {'dopad' if e['kdo'] == 'zem' else e['kdo']} {e['jistota']:.0%}", COL.get(e['kdo'], (255, 255, 255))) for e in EV['udalosti'] if e['snimek'] <= f and e['kdo'] not in ('ztracen', 'nadhoz')][-6:]
+    rows += [(f"VYMENA {r['zacatek']}-{r['konec']}: bod {r['bod'] or '?'} {r['jistota']:.0%}", (0, 255, 255)) for r in EV['vymeny'] if r['konec'] <= f][-1:]
+    for n, (q, c) in enumerate(rows): cv2.putText(im, q, (u(15), u(40 + 24 * n)), 0, .7*SC, (0, 0, 0), u(5), cv2.LINE_AA); cv2.putText(im, q, (u(15), u(40 + 24 * n)), 0, .7*SC, c, u(2), cv2.LINE_AA)
     p.stdin.write(im.tobytes())
 p.stdin.close(); p.wait()

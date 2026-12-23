@@ -1,0 +1,171 @@
+"""Události výměny z dráhy míče a poloh hráčů: doteky, kdo se dotkl, podání, konec výměny a návrh, kdo získal bod.
+1) dráha míče se rozdělí na úseky volného letu (paraboly), zlom mezi nimi = dotek,
+2) hráč se vybere podle vzdálenosti rukou od míče, podle zdánlivého zrychlení míče (dál od kamery padá v pixelech pomaleji)
+   a podle pravidel (nikdo dvakrát po sobě, nejvýš 3 doteky na straně).
+Souřadnice v 1280x720 referenčního snímku. Použití: udalosti.py motion.npz ball_motion.pkl players.pkl výstup.json"""
+import cv2, json, numpy as np, pickle, sys
+from zaber import V
+FPS = 30000 / 1001
+SIG, CAP, LAM, MAXL, MINL = 2.0, 9.0, 40.0, 100, 5
+
+def fit(t, P):
+    """Parabola s jedním převážením, aby ji nepokazil osamocený špatný bod. Vrací cenu a koeficienty."""
+    A = np.stack([np.ones_like(t), t, t * t], 1); w = np.ones(len(t))
+    for _ in range(2):
+        c = np.linalg.lstsq(A * w[:, None], P * w[:, None], rcond=None)[0]
+        e = ((A @ c - P) ** 2).sum(1) / SIG ** 2; w = 1 / (1 + e / 4)
+    return np.minimum(e, CAP).sum(), c
+
+def segments(F, P):
+    """Rozdělení na paraboly s nejmenší cenou (dynamické programování). Vrací [(první, poslední index, koeficienty)]."""
+    n = len(F); best = np.full(n + 1, np.inf); best[0] = 0; prev = [None] * (n + 1)
+    for j in range(1, n + 1):
+        for i in range(max(0, j - MAXL), j - MINL + 1):
+            if F[j-1] - F[i] > MAXL or not np.isfinite(best[i]) or best[i] + LAM >= best[j]: continue
+            m = F[i]; c, k = fit((F[i:j] - m).astype(float), P[i:j])
+            if best[i] + LAM + c < best[j]: best[j] = best[i] + LAM + c; prev[j] = (i, k)
+    out = []; j = n
+    while j > 0: i, k = prev[j]; out.append((i, j - 1, k)); j = i
+    return out[::-1]
+
+def load(motion, ball):
+    z = np.load(motion); a, H, SC = int(z['start']), z['H'], float(z['scale']); B = pickle.load(open(ball, 'rb'))
+    F = np.array(sorted(B)); P = np.array([cv2.perspectiveTransform(np.float64([[B[f][:2]]]), H[f - a])[0, 0] / SC for f in F])
+    return a, H, SC, F, P
+
+G = cv2.getPerspectiveTransform(np.float32(V['roh']), np.float32([[0, 0], [8, 0], [8, 16], [0, 16]])); GI = np.linalg.inv(G)
+IDS = ('A1', 'A2', 'B1', 'B2')
+PRES = {1: 1.0, 2: .5, 3: 0., 4: 0.}; CTYRI = 2.0      # cena přeletu po 1., 2. a 3. doteku: týmy většinou hrají na tři; čtvrtý dotek je chyba, tedy vzácný
+warp = lambda M, p: cv2.perspectiveTransform(np.float64([[p]]), M)[0, 0]
+
+def gexp(y):
+    """Očekávané zrychlení míče v px/snímek^2 ve hloubce y metrů: měřítko z šířky kurtu v obraze."""
+    y = float(np.clip(y, -3, 19)); return np.linalg.norm(warp(GI, (8, y)) - warp(GI, (0, y))) / 8 * 9.81 / FPS ** 2
+
+def flights(F, P):
+    """Lety mezi zlomy: (začátek, konec, g na začátku, g na konci, rychlost na začátku a konci). Navazující paraboly se spojí."""
+    L = []
+    for i, j, k in segments(F, P):
+        g, n = 2 * k[2][1], F[j] - F[i]
+        if not .2 < g < 2.2 or n < 5: continue                     # držený míč, chycení, šum
+        v0, v1 = k[1], k[1] + 2 * k[2] * n
+        if L and F[i] - L[-1]['b'] <= 6:
+            t = (F[i] - L[-1]['b']) / 2; a = L[-1]
+            if np.linalg.norm(v0 - a['v1'] - t * (a['g1'] + g) * np.array([0, 1])) < 4:
+                a.update(b=int(F[j]), g1=g, v1=v1, p1=P[j]); continue
+        L.append(dict(a=int(F[i]), b=int(F[j]), g0=g, g1=g, v0=v0, v1=v1, p0=P[i], p1=P[j]))
+    return L
+
+def analyze(motion, ball, players):
+    a, H, SC, F, P = load(motion, ball); PL = pickle.load(open(players, 'rb')); L = flights(F, P)
+    def box(k, t):
+        w = [q for q in range(int(t) - 30, int(t) + 31) if k in PL.get(q, {})]
+        mx = np.median([PL[q][k][1][0] for q in w]) if w else 0              # skok do strany = rámeček na chvíli patřil jinému hráči
+        f = [q for q in w if abs(q - t) <= 15 and abs(PL[q][k][1][0] - mx) < 1.5]
+        if not f: return None
+        q = min(f, key=lambda q: abs(q - t)); b, g = PL[q][k]; T = H[q - a]
+        return warp(T, (b[0] + b[2] / 2, b[1])) / SC, warp(T, (b[0] + b[2] / 2, b[1] + b[3])) / SC, g
+    # uzly: začátek prvního letu, zlomy mezi lety, konec posledního letu; mezera > 25 snímků = nová část
+    N = []
+    for n, l in enumerate(L):
+        q = L[n-1] if n else None
+        if q and l['a'] - q['b'] <= 25: N.append(dict(t=(q['b'] + l['a']) / 2, p=(q['p1'] + l['p0']) / 2, i=q, o=l))
+        else:
+            if q: N.append(dict(t=q['b'], p=q['p1'], i=q, o=None))
+            N.append(dict(t=l['a'], p=l['p0'], i=None, o=l))
+    if L: N.append(dict(t=L[-1]['b'], p=L[-1]['p1'], i=L[-1], o=None))
+    def cost(nd):
+        E = {}
+        for k in IDS + ('zem',):
+            e = 0
+            if k == 'zem': y = warp(G, nd['p'])[1]; e = 1.0 if nd['i'] and -4 < y < 20 else 99
+            else:
+                b = box(k, nd['t'])
+                if b is None:                                          # zakrytý hráč: ruce nevidíme, hloubku bereme z poslední známé polohy
+                    f = [q for q in PL if k in PL[q] and abs(q - nd['t']) < 60]
+                    if not f: E[k] = 6.; continue
+                    g = PL[min(f, key=lambda q: abs(q - nd['t']))][k][1]; e = 1.0; y = g[1]
+                    for fl, key in ((nd['i'], 'g1'), (nd['o'], 'g0')):
+                        if fl: e += 1.5 * min(2, abs(np.log(fl[key] / gexp(y))))
+                    E[k] = e; continue
+                top, foot, g = b; h = foot[1] - top[1]; y = g[1]
+                dx, dy = nd['p'][0] - top[0], nd['p'][1] - top[1]          # ruce: od půl výšky nad hlavou po pás
+                e = 3 * max(0, abs(dx) / h - .25) + 3 * max(0, -dy / h - .45, dy / h - .45)
+            for fl, key in ((nd['i'], 'g1'), (nd['o'], 'g0')):
+                if fl: e += 1.5 * min(2, abs(np.log(fl[key] / gexp(y))))
+            E[k] = e
+        return E
+    # nejlevnější posloupnost; stav = (hráč, kolikátý dotek strany) nebo dopad 'zem'
+    ST = [(k, c) for k in IDS for c in (1, 2, 3, 4)] + [('zem', 0)]
+    def step(s, r):
+        if s[0] == 'zem': return 0 if r[0] != 'zem' else 9              # po dopadu může přijít cokoli
+        if r[0] == 'zem': return 0
+        if s[0] == r[0]: return 9                                       # nikdo dvakrát po sobě
+        if s[0][0] == r[0][0]: return (CTYRI if r[1] == 4 else 0) if r[1] == s[1] + 1 else 9
+        return PRES[s[1]] if r[1] == 1 else 9
+    TR = np.array([[step(s, r) for r in ST] for s in ST], float); FREE = np.array([[0 if r[1] <= 1 else 9 for r in ST]] * len(ST), float)
+    C = np.array([[nd['E'][k] for k, _ in ST] for nd in N if not nd.update(E=cost(nd))]); n = len(N)
+    SV = np.array([[TR[a, b] if 'zem' in (s[0], r[0]) else (0 if r[1] == 3 else 9) if s[0] == r[0] else 0 if r[1] == 1 and s[0][0] != r[0][0] else TR[a, b] for b, r in enumerate(ST)] for a, s in enumerate(ST)])
+    T = [FREE if nd['i'] is None else SV if t and N[t-1]['i'] is None else TR for t, nd in enumerate(N)]      # po nadhozu podává tentýž hráč a míč pak musí přes síť (stav 3)
+    T = [np.minimum(m, 1.) if nd['o'] is None else m for m, nd in zip(T, N)]          # ztracený míč není doložený dotek, pravidla ho nevynucují
+    fw, bw = C.copy(), np.zeros_like(C); fw[0] += FREE[0]
+    for t in range(1, n): fw[t] += (fw[t-1][:, None] + T[t]).min(0)
+    for t in range(n - 2, -1, -1): bw[t] = (T[t+1] + C[t+1] + bw[t+1]).min(1)
+    M = fw + bw; path = [int(np.argmin(fw[-1]))]
+    for t in range(n - 1, 0, -1): path.append(int(np.argmin(fw[t-1] + T[t][:, path[-1]])))
+    ev = []
+    for t, (nd, j) in enumerate(zip(N, path[::-1])):
+        k, c = ST[j]; second = min(M[t][u] for u, q in enumerate(ST) if q[0] != k)       # nejlepší posloupnost s někým jiným
+        jist = round(float(1 / (1 + np.exp(M[t][j] - second))), 2)
+        if nd['o'] is None and k != 'zem': k = 'ztracen'                    # míč po letu zmizel, dotek není doložený
+        misto = None if k == 'ztracen' else warp(G, nd['p']) if k == 'zem' else (box(k, nd['t']) or (0, 0, None))[2]      # nevidět hráče = místo neznámé
+        ev.append(dict(snimek=round(nd['t']), kdo=k, poradi=c, jistota=jist, novy=nd['i'] is None, misto=misto if misto is None else [round(float(q), 1) for q in misto]))
+    for q, e in zip(ev, ev[1:]):
+        if q['novy'] and q['kdo'] == e['kdo'] and e['kdo'] in IDS: q['kdo'] = 'nadhoz'; e['novy'] = True; e['poradi'] = 1
+    return ev, L
+
+def rallies(ev, start=0):
+    """Výměny od podání po dopad nebo ztrátu míče. Bod je návrh z místa dopadu a z toho, kdo podává příště; nejisté potvrzuje člověk."""
+    parts, R = [], []
+    for e in ev:
+        q = parts[-1][-1] if parts else None
+        if q is None or (e['novy'] and q['kdo'] != 'nadhoz') or q['kdo'] in ('zem', 'ztracen'): parts.append([])
+        parts[-1].append(e)
+    def podani(p):
+        """'jiste' = nadhoz nebo další dotek a hráč u koncové čáry, 'mozne' = podávajícího není vidět, ale míč šel přes síť."""
+        D = [e for e in p if e['kdo'] in IDS]
+        if not D or not D[0]['novy']: return None
+        k, m = D[0]['kdo'], D[0]['misto']
+        if m is None: return 'mozne' if len(D) > 1 and D[1]['kdo'][0] != k[0] else None
+        return 'jiste' if (m[1] < .5 if k[0] == 'A' else m[1] > 15) and (p[0]['kdo'] == 'nadhoz' or len(D) > 1) else None
+    J = []
+    for p in parts:                                                        # míč na chvíli ztracený uprostřed výměny: pokračuje do 2 s
+        q = J[-1] if J else None
+        if q and q[-1]['kdo'] == 'ztracen' and p[0]['snimek'] - q[-1]['snimek'] <= 60 and podani(p) != 'jiste' and (podani(q) or podani(q + p)): J[-1] = q + p
+        else: J.append(p)
+    for p in J:
+        D = [e for e in p if e['kdo'] in IDS]; s = podani(p); zac = bool(D) and len(D) > 1 and p[0]['snimek'] - start <= 30
+        if not s and not zac: continue                                     # přihrávka míče mimo hru
+        z = p[-1]; r = dict(zacatek=D[0]['snimek'], konec=z['snimek'], podani=D[0]['kdo'] if s else None, podani_jiste=s == 'jiste', doteku=len(D), posledni=D[-1]['kdo'], bod=None, jistota=0., duvod='míč se ztratil, dopad není vidět')
+        if z['kdo'] == 'zem':
+            gx, gy = z['misto']; m = min(gx, 8 - gx, gy, 16 - gy)            # vzdálenost od nejbližší čáry, záporná = aut
+            lose = ('A' if gy < 8 else 'B') if m >= 0 else D[-1]['kdo'][0]
+            r.update(bod='B' if lose == 'A' else 'A', duvod=f'dopad {"v kurtu" if m >= 0 else "v autu"}, {abs(m):.1f} m od čáry',
+                     jistota=round(min(z['jistota'], D[-1]['jistota'], .5 + min(abs(m), 1) / 2), 2))
+        r['bod_dopad'] = r['bod']; R.append(r)
+    # kdo vyhraje, podává: jisté podání hned další výměny do 30 s určí vítěze; možné podání, které tomu odporuje, nebyla výměna
+    O = []
+    for r in R[::-1]:
+        n = O[-1] if O else None
+        if n and n['podani_jiste'] and n['zacatek'] - r['konec'] <= 900:
+            w = n['podani'][0]; ok = r['bod'] == w
+            if r['podani'] and not r['podani_jiste'] and r['bod'] and not ok: continue
+            r['duvod'] += f"; dál podává {w}" + ('' if ok or r['bod'] is None else ', ROZPOR')
+            r['jistota'] = max(r['jistota'], .95) if ok else .85 if r['bod'] is None else .6; r['bod'] = w
+        O.append(r)
+    return O[::-1]
+
+if __name__ == '__main__':
+    ev, L = analyze(*sys.argv[1:4]); R = rallies(ev, int(np.load(sys.argv[1])['start'])); json.dump(dict(udalosti=ev, vymeny=R), open(sys.argv[4], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    for e in ev: print(e)
+    for r in R: print('výměna', r)

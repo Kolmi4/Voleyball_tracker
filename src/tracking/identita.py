@@ -1,0 +1,80 @@
+"""Oprava prohozených hráčů podle vzhledu. Spoluhráči se v poloze pletou (křížení, odchod ze záběru), oblečení zůstává.
+Rozdíl vzhledu dvojice se zjistí z celého videa bez ručního zadání: hlavní směr rozdílů mezi dvěma současně viditelnými hráči.
+Jména platí podle začátku videa, kde 1 = vlevo a 2 = vpravo. Použití: identita.py players.pkl výstup.pkl [složka snímků]"""
+import cv2, numpy as np, pickle, sys
+from concurrent.futures import ThreadPoolExecutor
+SWITCH, CLIP = 12.0, 2.0      # cena změny označení, největší váha jednoho snímku
+
+def vzhled(im, b):
+    """Mřížka 8x4 přes rámeček: průměr a rozptyl barev (Lab)."""
+    x, y, w, h = b[:4]; c = im[max(0, int(y)):int(y + h), max(0, int(x)):int(x + w)]
+    if min(c.shape[:2]) < 12: return None
+    c = cv2.cvtColor(cv2.resize(c, (32, 64), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2LAB).astype(np.float32)
+    c = c.reshape(8, 8, 4, 8, 3).transpose(0, 2, 1, 3, 4).reshape(32, 64, 3)
+    return np.concatenate([c.mean(1).ravel(), c.std(1).ravel()])
+
+def vzhledy(R, slozka):
+    def one(f):
+        im = cv2.imread(f'{slozka}/{f:05d}.jpg'); return f, {k: v for k, (b, _) in R[f].items() if (v := vzhled(im, b)) is not None}
+    with ThreadPoolExecutor(4) as ex: return dict(ex.map(one, R))
+
+def iou(a, b):
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]); h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    i = max(0, w) * max(0, h); return i / (a[2] * a[3] + b[2] * b[3] - i)
+
+def navaznost(R, fs, ids):
+    """Cena, když si dvojice snímků ponechá / změní stav: stejný rámeček má patřit stejnému hráči."""
+    T = np.zeros((len(fs), 2))
+    for i in range(1, len(fs)):
+        a, b = R[fs[i-1]], R[fs[i]]
+        if fs[i] - fs[i-1] > 5: continue
+        for k in ids:
+            if k not in b: continue
+            m = max((q for q in ids if q in a), key=lambda q: iou(a[q][0], b[k][0]), default=None)
+            if m and iou(a[m][0], b[k][0]) > .3: T[i, int(m == k)] = SWITCH      # stejné označení = změna stavu se platí, jiné = platí se ponechání
+    return T
+
+def prohozeni(X, R, ids):
+    """Pro každý snímek 0/1, zda jsou označení prohozená. Viterbi nad skóre vzhledu, model se zpřesní podle výsledku."""
+    p, q = ids; fs = sorted(X); both = [f for f in fs if p in X[f] and q in X[f]]
+    if len(both) < 30: return {f: 0 for f in fs}, 0.
+    A, B = np.array([X[f][p] for f in both]), np.array([X[f][q] for f in both]); D = A - B
+    al = np.concatenate([A, B]); mid = al.mean(0); sd = al.std(0) + 1
+    w = np.linalg.eigh((D / sd).T @ (D / sd))[1][:, -1] / sd
+    T = navaznost(R, fs, ids)
+    for it in range(6):
+        s = {f: float(np.mean([g * float((X[f][k] - mid) @ w) for k, g in ((p, 1), (q, -1)) if k in X[f]])) for f in fs}
+        sc = np.median(np.abs([s[f] for f in both])) + 1e-9
+        # Viterbi: skóre > 0 = označení sedí
+        c = np.zeros((len(fs), 2)); bk = np.zeros((len(fs), 2), int)
+        for i, f in enumerate(fs):
+            v = float(np.clip(s[f] / sc, -CLIP, CLIP)) / 2; e = np.array([-v, v])
+            if i:
+                for j in (0, 1): o = [c[i-1][j] + T[i, 0], c[i-1][1-j] + T[i, 1]]; bk[i, j] = j if o[0] <= o[1] else 1 - j; c[i, j] = min(o)
+            c[i] += e
+        j = int(np.argmin(c[-1])); st = {}
+        for i in range(len(fs) - 1, -1, -1): st[fs[i]] = j; j = bk[i, j]
+        z = np.array([1 - 2 * st[f] for f in both])[:, None]; P1, P2 = np.where(z > 0, A, B), np.where(z > 0, B, A)
+        m1, m2 = P1.mean(0), P2.mean(0); C = (np.cov(P1.T) + np.cov(P2.T)) / 2
+        C = .7 * C + .3 * np.diag(np.diag(C)) + np.eye(len(C)); w = np.linalg.solve(C, m1 - m2); mid = (m1 + m2) / 2
+    first = [st[f] for f in both[:5]]                                  # jména podle úplného začátku: 1 = vlevo, 2 = vpravo
+    if np.mean(first) > .5: st = {f: 1 - v for f, v in st.items()}
+    r = np.concatenate([(P1 - mid) @ w, -(P2 - mid) @ w]); return st, float((r > 0).mean())
+
+def oprav(R, X):
+    out = {f: dict(v) for f, v in R.items()}; info = {}
+    for ids in (('A1', 'A2'), ('B1', 'B2')):
+        Y = {f: {k: v for k, v in x.items() if k in ids} for f, x in X.items()}
+        st, acc = prohozeni({f: y for f, y in Y.items() if y}, R, ids); n = {ids[0]: ids[1], ids[1]: ids[0]}
+        for f, v in st.items():
+            if v:
+                o = {n[k]: R[f][k] for k in ids if k in R[f]}
+                for k in ids: out[f].pop(k, None)
+                out[f].update(o)
+        fs = sorted(st); info[ids[0][0]] = (acc, sum(st.values()))
+    return out, info
+
+if __name__ == '__main__':
+    R = pickle.load(open(sys.argv[1], 'rb')); X = vzhledy(R, sys.argv[3] if len(sys.argv) > 3 else 'data/frames'); O, info = oprav(R, X)
+    pickle.dump(O, open(sys.argv[2], 'wb'))
+    for k, (acc, n) in info.items(): print(f'tým {k}: vzhled rozliší {acc:.1%} snímků, opraveno {n} z {len(R)} snímků')

@@ -15,6 +15,8 @@ def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M
             g = cv2.perspectiveTransform(np.float64([[[x + w/2, y + hh]]]), P)[0, 0]
             if -1.5 < g[0] < 9.5 and -3 < g[1] < 19: L.append((g, (x, y, w, hh, s)))
         R[a + i] = {}
+        # jistý hráč uvnitř kurtu se nezahazuje, i když je daleko od obou stop; kdo to je, rozhodne identita.py
+        jasny = lambda d: d[1][4] > .6 and -.5 < d[0][0] < 8.5 and (d[0][1] < 7.5 or d[0][1] > 9.5)
         for ids, sel in (('A1 A2'.split(), lambda g: g[1] < 8.7), ('B1 B2'.split(), lambda g: g[1] >= 8.7)):
             l = sorted([d for d in L if sel(d[0])], key=lambda d: -d[1][4])[:4]
             if ids[0] not in tr:
@@ -26,7 +28,7 @@ def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M
                 for k, j in zip(ids, m):
                     if j < 0: c += 2.5 + .1 * (i - seen[k]); continue
                     dd = (l[j][0] - tr[k] - vel[k] * (i - seen[k] if i - seen[k] < 5 else 0)) * (1, .25)   # hloubka je méně přesná
-                    e = np.hypot(*dd); c += e - .3 * l[j][1][4] if e < 2.0 + .1 * (i - seen[k]) else 9
+                    e = np.hypot(*dd); near = e < 2.0 + .1 * (i - seen[k]); c += e - .3 * l[j][1][4] if near else 2.4 if jasny(l[j]) else 9
                 if best is None or c < best[0]: best = (c, m)
             for k, j in zip(ids, best[1]):
                 if j < 0: continue
@@ -36,6 +38,7 @@ def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M
                 if occ and k in ht and hh < .9 * ht[k]:
                     g = cv2.perspectiveTransform(np.float64([[[x + w/2, y + ht[k]]]]), P)[0, 0]
                 elif not occ: ht[k] = .95 * ht.get(k, hh) + .05 * hh
+                if n and np.hypot(*((g - tr[k]) * (1, .25))) > 2.0 + .1 * n: tr[k] = g; vel[k] = np.zeros(2); n = 0
                 if n: vel[k] = .8 * vel[k] + .2 * np.clip((g - tr[k]) / n, -.3, .3)
                 tr[k] = .5 * tr[k] + .5 * g; seen[k] = i; R[a + i][k] = (b, tuple(tr[k]))
     pickle.dump(R, open(out, 'wb')); return R

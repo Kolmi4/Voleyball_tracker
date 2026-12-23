@@ -10,6 +10,8 @@ První úkol níže je hotový: postup běží na Windows přes `DmlExecutionPro
 - IMG_8861 má 1849 snímků a čísla značek sedí. 720p verze od uživatele není, kontrola shody běžela na zmenšeném 1080p: 132/148.
 - Rozměry v kódu zůstaly v jednotkách 1280x720, skripty je násobí podle výšky snímku (`scale` v `motion.npz`). Seznam „Co je svázané s 720p“ je tím vyřešený.
 
+**Fáze 1 začala** (větev `claude/faze-1`, uživatel ji schválil): doteky, hráči, podání, konec výměny a návrh bodu fungují na třech výměnách, viz `README.md`. Nezávislý test na IMG_8860 dopadl výrazně hůř (hráč 10/17, vítěz 3/7). Podle něj se opravila totožnost hráčů (`identita.py`), krátké výměny a vítěz podle dalšího podání: hráč 15/17, vítěz 7/7, ale už ne nezávisle. Další kroky: nezávislý test na novém videu, stavový automat skóre včetně výměny stran, rozhraní pro ruční opravy.
+
 ## První úkol v nové lokální session
 
 1. **Repozitář:** pokud ještě není naklonovaný, `git clone -b claude/faze-0 https://github.com/Kolmi4/Voleyball_tracker.git` a pracovat v něm.
