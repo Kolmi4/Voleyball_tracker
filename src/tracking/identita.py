@@ -1,6 +1,7 @@
 """Oprava prohozených hráčů podle vzhledu. Spoluhráči se v poloze pletou (křížení, odchod ze záběru), oblečení zůstává.
 Rozdíl vzhledu dvojice se zjistí z celého videa bez ručního zadání: hlavní směr rozdílů mezi dvěma současně viditelnými hráči.
 Jména platí podle začátku videa, kde 1 = vlevo a 2 = vpravo. Použití: identita.py players.pkl výstup.pkl [složka snímků]"""
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import nacti
 import cv2, numpy as np, pickle, sys
 from concurrent.futures import ThreadPoolExecutor
 SWITCH, CLIP = 12.0, 2.0      # cena změny označení, největší váha jednoho snímku
@@ -15,7 +16,7 @@ def vzhled(im, b):
 
 def vzhledy(R, slozka):
     def one(f):
-        im = cv2.imread(f'{slozka}/{f:05d}.jpg'); return f, {k: v for k, (b, _) in R[f].items() if (v := vzhled(im, b)) is not None}
+        im = nacti(f'{slozka}/{f:05d}.jpg'); return f, {k: v for k, (b, _) in R[f].items() if (v := vzhled(im, b)) is not None}
     with ThreadPoolExecutor(4) as ex: return dict(ex.map(one, R))
 
 def iou(a, b):
@@ -71,7 +72,7 @@ def oprav(R, X):
                 o = {n[k]: R[f][k] for k in ids if k in R[f]}
                 for k in ids: out[f].pop(k, None)
                 out[f].update(o)
-        fs = sorted(st); info[ids[0][0]] = (acc, sum(st.values()))
+        info[ids[0][0]] = (acc, sum(st.values()))
     return out, info
 
 if __name__ == '__main__':

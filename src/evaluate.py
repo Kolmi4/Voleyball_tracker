@@ -1,8 +1,10 @@
 """Přesnost míče proti ručním značkám. Zásah = střed do R px. Značky, R i chyby jsou v 1280x720."""
+from zaber import nacti
 import csv, sys, pickle, cv2, numpy as np
 R = 10
 L = list(csv.DictReader(open(sys.argv[1])))
-SC = cv2.imread(f"data/frames/{int(L[0]['frame']):05d}.jpg").shape[0] / 720
+if not L: raise SystemExit(f'{sys.argv[1]}: žádné značky')
+SC = nacti(f"data/frames/{int(L[0]['frame']):05d}.jpg").shape[0] / 720
 def yolo(p, th=.05):
     d = pickle.load(open(p, 'rb')); o = {}
     for f, b in d.items():

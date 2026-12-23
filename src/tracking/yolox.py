@@ -1,6 +1,6 @@
 """Obecný detektor YOLOX-m (COCO, Apache-2.0) na dvou čtvercových výřezech (viz zaber.py, v jednotkách 1280x720) převedených na 640.
 Ukládá osoby a 'sports ball' v souřadnicích snímku."""
-import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, nacti
 import cv2, numpy as np, onnxruntime as ort, pickle
 A, B, OUT = (int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]) if len(sys.argv) > 3 else (240, 689, 'out/yolox.pkl')
 TILES = V['vyrezy']
@@ -42,6 +42,6 @@ if __name__ == '__main__':
     ses = session()
     R = {}
     for f in range(A, B + 1):
-        R[f] = detect(ses, cv2.imread(f'data/frames/{f:05d}.jpg'))
+        R[f] = detect(ses, nacti(f'data/frames/{f:05d}.jpg'))
         if f % 50 == 0: print(f, flush=True)
     pickle.dump(R, open(OUT, 'wb'))

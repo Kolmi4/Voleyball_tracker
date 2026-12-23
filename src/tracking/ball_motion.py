@@ -2,7 +2,7 @@
 1) snímky stabilizované do reference, 2) rozdíl proti mediánu okolních snímků,
 3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
 5) vyřazení bodů, které neleží na lokální parabole."""
-import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, nacti
 import cv2, numpy as np, pickle
 from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
 X0, Y0, W, HH = V['mic']      # výřez; všechny rozměry v 1280x720, SC je převádí na skutečné rozlišení
@@ -12,7 +12,7 @@ K = 8
 def load(a):
     f, H = a
     T = np.float64([[1, 0, -X0 * SC], [0, 1, -Y0 * SC], [0, 0, 1]])
-    return cv2.warpPerspective(cv2.imread(f'data/frames/{f:05d}.jpg'), T @ H, (round(W * SC), round(HH * SC)), borderMode=cv2.BORDER_REPLICATE)
+    return cv2.warpPerspective(nacti(f'data/frames/{f:05d}.jpg'), T @ H, (round(W * SC), round(HH * SC)), borderMode=cv2.BORDER_REPLICATE)
 
 def disc(r):
     r *= SC; n = int(r * 1.8 + SC); y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)

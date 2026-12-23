@@ -1,4 +1,5 @@
 """Video s překryvem: kurt, síť, 4 hráči, dráha míče a půdorys. Použití: overlay.py START END výstup [motion.npz players.pkl ball_motion.pkl události.json]"""
+from zaber import nacti
 import cv2, json, numpy as np, pickle, subprocess, sys
 import os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tracking')); from players import G, V
 a, b, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
@@ -7,10 +8,10 @@ z = np.load(D[0]); SC = float(z['scale']); u = lambda v: round(v * SC)      # ro
 PL = pickle.load(open(D[1], 'rb')); BL = pickle.load(open(D[2], 'rb'))
 NET = np.float64([V['sit']]) * SC
 COL = {'A1': (255, 200, 0), 'A2': (80, 220, 80), 'B1': (80, 80, 255), 'B2': (255, 80, 220)}
-p = subprocess.Popen(f'ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s {u(1280)}x{u(720)} -r 30000/1001 -i - -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart {out}'.split(), stdin=subprocess.PIPE)
+p = subprocess.Popen([*f'ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s {u(1280)}x{u(720)} -r 30000/1001 -i - -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart'.split(), out], stdin=subprocess.PIPE)
 Gi = np.diag([SC, SC, 1]) @ np.linalg.inv(G)
 for f in range(a, b + 1):
-    H = z['H'][f - int(z['start'])]; Hi = np.linalg.inv(H); im = cv2.imread(f'data/frames/{f:05d}.jpg')
+    H = z['H'][f - int(z['start'])]; Hi = np.linalg.inv(H); im = nacti(f'data/frames/{f:05d}.jpg')
     w = lambda q: cv2.perspectiveTransform(cv2.perspectiveTransform(np.float64([q]), Gi), Hi)[0]
     pl = lambda q, c, cl: cv2.polylines(im, [np.round(q).astype(np.int32)], cl, c, u(2), cv2.LINE_AA)
     pl(w([[0, 0], [8, 0], [8, 16], [0, 16]]), (0, 255, 255), True); pl(w([[0, 8], [8, 8]]), (0, 160, 255), False)

@@ -20,12 +20,16 @@ def segments(F, P):
     """Rozdělení na paraboly s nejmenší cenou (dynamické programování). Vrací [(první, poslední index, koeficienty)]."""
     n = len(F); best = np.full(n + 1, np.inf); best[0] = 0; prev = [None] * (n + 1)
     for j in range(1, n + 1):
+        best[j], prev[j] = best[j-1] + 1e6, (j - 1, None)                  # bod, který do žádného úseku nejde dát (krátká nebo osamocená dráha), se vynechá
         for i in range(max(0, j - MAXL), j - MINL + 1):
             if F[j-1] - F[i] > MAXL or not np.isfinite(best[i]) or best[i] + LAM >= best[j]: continue
             m = F[i]; c, k = fit((F[i:j] - m).astype(float), P[i:j])
             if best[i] + LAM + c < best[j]: best[j] = best[i] + LAM + c; prev[j] = (i, k)
     out = []; j = n
-    while j > 0: i, k = prev[j]; out.append((i, j - 1, k)); j = i
+    while j > 0:
+        i, k = prev[j]
+        if k is not None: out.append((i, j - 1, k))
+        j = i
     return out[::-1]
 
 def load(motion, ball):
@@ -58,6 +62,7 @@ def flights(F, P):
 
 def analyze(motion, ball, players):
     a, H, SC, F, P = load(motion, ball); PL = pickle.load(open(players, 'rb')); L = flights(F, P)
+    if not L: return [], []
     def box(k, t):
         w = [q for q in range(int(t) - 30, int(t) + 31) if k in PL.get(q, {})]
         mx = np.median([PL[q][k][1][0] for q in w]) if w else 0              # skok do strany = rámeček na chvíli patřil jinému hráči

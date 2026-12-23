@@ -1,6 +1,6 @@
 """Hodnoty závislé na pohledu kamery, vše v 1280x720. Výběr proměnnou prostředí ZABER (výchozí IMG_8861).
 roh = rohy kurtu v referenčním snímku: bližší levý, bližší pravý, vzdálenější pravý, vzdálenější levý."""
-import os
+import cv2, os
 ZABERY = {
     'IMG_8861': dict(roh=[[144, 626], [1175, 614], [748, 365], [520, 367]],                      # referenční snímek 460
                      sit=[[451.5, 300], [842, 295], [842, 341], [451, 345]],
@@ -16,3 +16,9 @@ ZABERY = {
                      hraci=(380, 370, 940, 640), vyrezy=[(340, 0), (340, 120)], strana=600, mic=(340, 0, 620, 580), znacky=(420, 120)),
 }
 V = ZABERY[os.environ.get('ZABER', 'IMG_8861')]
+
+def nacti(cesta, *a):
+    """Snímek z disku. cv2.imread u chybějícího souboru vrací None, tady se řekne, který chybí."""
+    im = cv2.imread(cesta, *a)
+    if im is None: raise FileNotFoundError(f'nejde načíst snímek {cesta} (složka {os.getcwd()})')
+    return im

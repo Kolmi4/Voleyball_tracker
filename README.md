@@ -85,7 +85,7 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 |---|---|---|---|
 | Doteky do 0,2 s | 15/17 | 15/17 | 34/34 |
 | Správný hráč | 10/17 | 15/17 | 33/34 |
-| Přelety sítě | 5/9, navíc 2 | 6/9, navíc 1 | 12/12, navíc 1 |
+| Přelety sítě (přísnější měření, viz níže) | 5/9, navíc 2 | 6/9, navíc 1 | 12/12, navíc 1 |
 | Nalezené výměny / falešné | 4/7 / 2 | 7/7 / 0 | - |
 | Vítěz výměny | 3/7 | 7/7, jen z dopadu 5/7 | - |
 
@@ -94,7 +94,9 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Výměna začíná podáním (nadhoz a úder u koncové čáry), stačí jeden dotek, ztracený míč ji do 2 s nepřeruší, čtvrtý dotek je možný.
 - Vítěz podle dalšího podání platí jen do 30 s.
 - Zbývá: 16 doteků navíc na IMG_8860 (3 uvnitř výměn), 2 nenalezené doteky, poslední výměna videa nemá kontrolu dalším podáním.
-- Testy pravidel: `python tests/test_vymeny.py`.
+- Testy pravidel: `python tests/test_vymeny.py`, neobvyklé vstupy: `python tests/test_vstupy.py`.
+- Přelety se od revize kódu měří mírněji: nenalezený dotek mezi dvěma správnými už přelet nekazí. Stejný výstup na IMG_8860 pak dá 7/9, navíc 0.
+- Vzdálený jistý hráč se v `players.py` přiřazuje schválně levněji než výpadek. S dražší cenou vyjde na IMG_8860 hráč 14/17 a vítěz 6/7.
 
 ## Skóre a statistiky
     python src/skoky.py motion.npz yolox.pkl players.pkl udalosti.json      # nepovinné: skoky po míči

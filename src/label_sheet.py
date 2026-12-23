@@ -1,12 +1,12 @@
 """Listy pro ruční označení míče: výřez 420x420 od V['znacky'], křížky po 60 px (vše v 1280x720)."""
 import os; os.makedirs("out/lab", exist_ok=True)
 import cv2, numpy as np, sys
-from zaber import V
+from zaber import V, nacti
 F = list(range(int(sys.argv[1]), int(sys.argv[2]) + 1, int(sys.argv[3]))); X, Y = V['znacky']
 for s in range(0, len(F), 16):
     T = []
     for f in F[s:s+16]:
-        a = cv2.imread(f'data/frames/{f:05d}.jpg'); c = a.shape[0] / 720; u = lambda v: round(v * c)
+        a = nacti(f'data/frames/{f:05d}.jpg'); c = a.shape[0] / 720; u = lambda v: round(v * c)
         a = a[u(Y):u(Y)+u(420), u(X):u(X)+u(420)].copy()
         for x in range(60, 420, 60):
             for y in range(60, 420, 60): cv2.drawMarker(a, (u(x), u(y)), (255, 255, 0), 0, 5, 1)
