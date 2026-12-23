@@ -1,0 +1,5 @@
+data/raw/
+data/frames
+weights
+out
+__pycache__/
