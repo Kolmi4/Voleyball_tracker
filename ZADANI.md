@@ -10,6 +10,7 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 | Skóre, série bodů, největší vedení | funguje | dobrá |
 | Side-out a break point v % | funguje | dobrá |
 | Délka výměny, přelety sítě | v základu funguje | délka dobrá, přelety střední |
+| Hráč celkem: doteky, body, chyby | funguje | střední |
 | Podání: počet, esa, chyby | funguje | dobrá |
 | Příjem: počet, chyby | funguje, když se najde dotek | střední |
 | Útok: počet, body, chyby, úspěšnost | funguje | střední |
@@ -31,6 +32,7 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 - **Bod z útoku:** po útoku soupeř míč už nevrátí. **Chyba útoku:** aut, síť nebo míč zablokovaný zpět na zem útočníka.
 - **Bloky** se samostatně nepočítají (rozhodnutí uživatele).
 - **Skok po míči:** hráč se při výměně vrhne za míčem a skončí na zemi, i na kolenou. **Úspěšný**, když výměna po něm pokračovala nebo ji tým hned vyhrál, jinak neúspěšný. Skok směrem ke kameře nebo od ní nemusí být poznat.
+- **Celkem u hráče:** body = esa + body z útoku. Chyby = podání + příjem + útok + ostatní (třetí dotek nešel přes síť, pokažená nahrávka). Když tým potřebuje čtvrtý dotek, chybu má hráč, který hrál třetí. Čtvrtý dotek se nikomu nezapočítá. Neubráněný útok soupeře chyba není.
 - **Úspěšnost útoku:** body ÷ všechny útoky.
 - **Side-out:** vyhrané výměny při příjmu ÷ všechny příjmové výměny. **Break point:** totéž při vlastním podání.
 - **Heatmapa a metry:** jen od podání do konce výměny.

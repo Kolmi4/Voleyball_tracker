@@ -3,13 +3,13 @@ import os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import numpy as np
 from skore import Zapas, spocti
-from statistiky import polohy, rozbor, statistiky
+from statistiky import autor, polohy, rozbor, statistiky
 from udalosti import vitezove
 
 def v(t, *doteky, bod=None, dopad=None, podani=True):
     D = [dict(snimek=t + 30 * i, kdo=k[:2], horem=k.endswith('h')) for i, k in enumerate(doteky)]
     return dict(zacatek=t, konec=t + 30 * len(D), podani=D[0]['kdo'] if podani else None, podani_jiste=podani, doteky=D, doteku=len(D), posledni=D[-1]['kdo'], dopad=dopad, bod=bod, bod_dopad=bod, jistota=.9, duvod='')
-def R(*a, **k): A, z, p = rozbor(v(0, *a, **k)); return sorted(A), z, p
+def R(*a, **k): A, z, p = rozbor(v(0, *a, **k)); return sorted(x for x in A if x[1] != 'doteky'), z, p
 
 def test_zdroje():
     assert R('A1', bod='A') == ([('A1', 'esa'), ('A1', 'podani')], 'eso', 1)
@@ -20,7 +20,18 @@ def test_zdroje():
     a, z, p = R('A1', 'B2', 'B1', 'B2h', bod='A', dopad=[3, -1]); assert z == 'chyba' and ('B2', 'smec_chyby') in a
     a, z, p = R('A1', 'B2', 'B1', 'B2h', 'A2', bod='B', dopad=[3, 2]); assert z == 'utok' and a.count(('B2', 'utok')) == 1 and ('B2', 'smec_body') in a
     a, z, p = R('A1', 'B2', 'B1', bod='A', dopad=[3, 12]); assert z == 'chyba' and not any('utok' in c for _, c in a)                              # pokažená nahrávka
-    a, z, p = R('A1', 'B2', 'B1', 'B2', 'B1', 'A2', bod='A'); assert z == 'chyba' and not any(k == 'A2' for k, _ in a)                          # čtyři doteky
+    a, z, p = R('A1', 'B2', 'B1', 'B2', 'B1', 'A2', bod='A'); assert z == 'chyba' and ('B2', 'jine_chyby') in a and not any(k == 'A2' for k, _ in a)                          # čtyři doteky
+
+def test_autor():
+    def a(*d, **k): A, z, _ = rozbor(v(0, *d, **k)); return z, *autor(A, z)
+    assert a('A1', bod='A') == ('eso', 'A1', None) and a('B2', bod='A') == ('chyba', 'B2', 'podání')
+    assert a('A1', 'B2', 'B1', 'B2h', bod='B', dopad=[3, 3]) == ('utok', 'B2', None) and a('A1', 'B2', 'B1', 'B2h', bod='A', dopad=[3, -1]) == ('chyba', 'B2', 'útok')
+    assert a('A1', 'B2', 'B1', bod='A', dopad=[3, 12]) == ('chyba', 'B1', 'nahrávka') and a('A1', 'B2', 'B1', 'B2', 'B1', bod='A') == ('chyba', 'B2', 'třetí dotek nešel přes síť')
+    assert all(r['zmena'] is None for r in statistiky([v(100 + 400 * i, 'A1', bod='A') for i in range(8)])['vymeny'])      # strany se nemění ani po 7 bodech
+
+def test_celkem():
+    h = statistiky([v(100, 'A1', 'B2', 'B1', bod='A', dopad=[3, 12]), v(500, 'A1', 'B2', 'B1', 'B2', 'B1', 'A2', bod='A'), v(900, 'A1', 'B2')])['hraci']
+    assert [h[k]['doteky'] for k in ('A1', 'A2', 'B1', 'B2')] == [3, 0, 2, 4] and h['B1']['jine_chyby'] == h['B2']['jine_chyby'] == 1      # čtvrtý dotek ani nic po něm se nepočítá
 
 def test_pravidla_zapasu():
     z = Zapas(); o = [z.bod(0) for _ in range(21)]; assert o[6] == o[13] == 'strany' and o[20] == 'set' and z.sety == [(21, 0)]

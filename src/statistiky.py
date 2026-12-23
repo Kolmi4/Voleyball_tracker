@@ -5,17 +5,22 @@ import argparse, base64, cv2, html, json, numpy as np, pickle
 from udalosti import FPS, vitezove
 from skore import spocti
 ID = ('A1', 'A2', 'B1', 'B2')
-POL = ('podani', 'esa', 'podani_chyby', 'prijem', 'prijem_chyby', 'utok', 'utok_body', 'utok_chyby', 'smec', 'smec_body', 'smec_chyby', 'skoky', 'skoky_ok')
+POL = ('podani', 'esa', 'podani_chyby', 'prijem', 'prijem_chyby', 'utok', 'utok_body', 'utok_chyby', 'smec', 'smec_body', 'smec_chyby', 'skoky', 'skoky_ok', 'doteky', 'jine_chyby')
+
+def platne(r):
+    """Doteky, které se počítají: (doteky, kolikátý dotek strany, čtyři doteky?). Čtvrtým dotekem výměna skončila, on ani nic po něm se nepočítá."""
+    D, n, N = r['doteky'], 0, []
+    for i, d in enumerate(D):                                              # podání se do tří nepočítá
+        n = n + 1 if i and d['kdo'][0] == D[i-1]['kdo'][0] and not (r['podani'] and i == 1) else 1; N.append(n)
+    c = next((i for i, m in enumerate(N) if m == 4 and r['bod'] and D[i]['kdo'][0] != r['bod']), None)
+    return D[:c], N[:c], c is not None
 
 def rozbor(r):
     """Jedna výměna: (seznam (půlka+číslo, položka), zdroj bodu, přelety). Hráči jsou označení podle půlky v době výměny."""
     D, w, A = list(r['doteky']), r['bod'], []; jine = {'A': 'B', 'B': 'A'}
-    if not D or not w: return A, None, 0
-    n, N = 0, []
-    for i, d in enumerate(D):                                              # kolikátý dotek strany; podání se do tří nepočítá
-        n = n + 1 if i and d['kdo'][0] == D[i-1]['kdo'][0] and not (r['podani'] and i == 1) else 1; N.append(n)
-    ctyri = next((i for i, m in enumerate(N) if m == 4 and D[i]['kdo'][0] != w), None)
-    if ctyri is not None: D = D[:ctyri + 1]
+    if not D or not w: return [(d['kdo'], 'doteky') for d in D], None, 0
+    D, N, ctyri = platne(r)
+    A += [(d['kdo'], 'doteky') for d in D]
     def utok(d, co=''): A.append((d['kdo'], 'utok' + co)); d['horem'] and A.append((d['kdo'], 'smec' + co))
     z = 1 if r['podani'] else 0; po = D[z:]; posl = D[-1]; p = posl['kdo'][0]
     if z:
@@ -24,7 +29,7 @@ def rozbor(r):
     prelety = sum(a['kdo'][0] != b['kdo'][0] for a, b in zip(D, D[1:]))
     for i, (a, b) in enumerate(zip(D, D[1:])):
         if i >= z and a['kdo'][0] != b['kdo'][0]: utok(a)
-    if ctyri is not None: return A, 'chyba', prelety
+    if ctyri: A.append((D[-1]['kdo'], 'jine_chyby')); return A, 'chyba', prelety      # chyba toho, kdo třetím dotekem nedostal míč přes síť
     if z and not po:
         if w == p: A.append((posl['kdo'], 'esa')); return A, 'eso', prelety + 1
         A.append((posl['kdo'], 'podani_chyby')); return A, 'chyba', prelety
@@ -33,15 +38,22 @@ def rozbor(r):
     g = r.get('dopad'); venku = g is not None and (g[1] < 8) != (p == 'A')          # dopad na půlce soupeře = poslední dotek šel přes síť
     if N[len(D) - 1] >= 3 or venku: utok(posl); utok(posl, '_chyby'); return A, 'chyba', prelety + venku
     if N[len(D) - 1] == 1: utok_soupere = D[-2] if len(D) > 1 else None; A.extend([(utok_soupere['kdo'], 'utok_body')] + ([(utok_soupere['kdo'], 'smec_body')] if utok_soupere['horem'] else []) if utok_soupere else []); return A, 'utok', prelety
-    return A, 'chyba', prelety
+    A.append((posl['kdo'], 'jine_chyby')); return A, 'chyba', prelety      # pokažená nahrávka
+
+def autor(A, zdroj):
+    """Kdo rozhodl výměnu: (hráč, upřesnění chyby). Hráč je None, když ho program nezná."""
+    co = {'eso': ('esa',), 'utok': ('utok_body',), 'chyba': ('podani_chyby', 'utok_chyby', 'jine_chyby')}.get(zdroj, ())
+    k, c = next(((k, c) for k, c in A if c in co), (None, None)); t = [q for q, x in A if x == 'doteky'][-3:]
+    typ = {'podani_chyby': 'podání', 'utok_chyby': 'útok', 'jine_chyby': 'třetí dotek nešel přes síť' if len(t) == 3 and len({q[0] for q in t}) == 1 else 'nahrávka'}.get(c)
+    return k, typ
 
 def skoky_vymeny(r, skoky, dalsi=None):
     """[(půlka+číslo, úspěšný)]. Úspěšný = po skoku výměna pokračovala dalším dotekem, nebo ji tým hned vyhrál. Hráč dopadne i chvíli po konci výměny."""
-    out = []
+    out, D = [], platne(r)[0]
     for s in skoky:
         if not r['zacatek'] <= s['snimek'] <= min(r['konec'] + 45, (dalsi or 1e9) - 1): continue
-        t = max((d['snimek'] for d in r['doteky'] if d['kdo'] == s['kdo'] and s['snimek'] - 45 <= d['snimek'] <= s['konec']), default=s['snimek'])      # dotek při skoku
-        dal = any(d['snimek'] > t for d in r['doteky'])
+        t = max((d['snimek'] for d in D if d['kdo'] == s['kdo'] and s['snimek'] - 45 <= d['snimek'] <= s['konec']), default=s['snimek'])      # dotek při skoku
+        dal = any(d['snimek'] > t for d in D)
         if dal or r['bod']: out.append((s['kdo'], dal or r['bod'] == s['kdo'][0]))      # bez známého konce výměny se skok nepočítá
     return out
 
@@ -64,12 +76,14 @@ def polohy(PL, R):
     for o in out.values(): o['xy'] = np.concatenate(o['xy']) if o['xy'] else np.zeros((0, 2))
     return out
 
-def heatmapa(xy, s=30):
-    """Vlastní půlka 8x8 m s metrem navíc po stranách a dvěma vzadu, síť nahoře. PNG v base64."""
+def heatmapa(xy, sit_dole=False, s=30):
+    """Vlastní půlka 8x8 m s metrem navíc po stranách a dvěma vzadu, síť nahoře, nebo otočené se sítí dole. PNG v base64."""
     H = np.histogram2d(xy[:, 1], xy[:, 0], bins=(11 * s // 5, 10 * s // 5), range=((-1, 10), (-1, 9)))[0].astype(np.float32); H = cv2.GaussianBlur(H, (0, 0), 2.4)
     H = cv2.resize(H, (10 * s, 11 * s), interpolation=cv2.INTER_CUBIC); a = np.clip(H / (H.max() + 1e-9), 0, 1)[..., None] ** .6
     im = np.full((11 * s, 10 * s, 3), (196, 222, 238), np.float32); c = np.float32([40, 60, 215]) * a + np.float32([60, 170, 245]) * (1 - a); im = (im * (1 - a) + c * a).astype(np.uint8)
     cv2.rectangle(im, (s, s), (9 * s, 9 * s), (120, 90, 50), 2); cv2.line(im, (s // 2, s), (10 * s - s // 2, s), (60, 40, 20), 5)
+    im = im[s:].copy()                                                     # okraj obrázku = síť, aby na sebe půlky navázaly
+    if sit_dole: im = cv2.rotate(im, cv2.ROTATE_180)
     return base64.b64encode(cv2.imencode('.png', im)[1]).decode()
 
 def statistiky(V, strany=(), skoky=(), **pravidla):
@@ -79,6 +93,7 @@ def statistiky(V, strany=(), skoky=(), **pravidla):
         r['skoky'] = skoky_vymeny(r, skoky, n and n['zacatek'])
         for k, ok in r['skoky']: H[osoba(k, r['otoceno'])]['skoky'] += 1; H[osoba(k, r['otoceno'])]['skoky_ok'] += ok
         A, r['zdroj'], r['prelety'] = rozbor(r); r['delka'] = (r['konec'] - r['zacatek']) / FPS; w = r['vitez']
+        k, r['chyba'] = autor(A, r['zdroj']); r['autor'] = k and osoba(k, r['otoceno'])
         for k, co in A: H[osoba(k, r['otoceno'])][co] += 1
         if w is None: continue
         T[w]['body'] += 1; T[w][r['zdroj']] += 1; serie = serie + 1 if w == minuly else 1; minuly = w; T[w]['serie'] = max(T[w]['serie'], serie)
@@ -99,21 +114,32 @@ def stranka(s, pol, J, nazev):
     tt = ''.join(f'<tr><th scope="row">{n}</th>' + ''.join(f'<td>{v}</td>' for v in vs) + '</tr>' for n, vs in radky)
     ht = ''.join(f'<tr><th scope="row">{e(J[k])}</th>' + ''.join(f'<td>{H[k][c]}</td>' for c in POL[:8]) + f'<td>{podil(H[k]["utok_body"], H[k]["utok"])}</td>' + ''.join(f'<td>{H[k][c]}</td>' for c in POL[8:11]) +
                  f'<td>{podil(H[k]["smec_body"], H[k]["smec"])}</td><td>{podil(H[k]["skoky_ok"], H[k]["skoky"])}</td><td>{pol[k]["m"]:.0f} m</td></tr>' for k in ID)
-    Z = {'utok': 'útok', 'eso': 'eso', 'chyba': 'chyba soupeře', None: '?'}
-    vt = ''.join(f'<tr><td>{i}</td><td>{r["zacatek"]/FPS:.0f} s</td><td>{e(J[osoba(r["podani"], r["otoceno"])]) if r["podani"] else "?"}</td><td>{r["delka"]:.1f} s</td><td>{r["prelety"]}</td>'
-                 f'<td>{e(tym[r["vitez"]]) if r["vitez"] is not None else "neurčeno"}</td><td>{Z[r["zdroj"]]}</td><td><b>{r["skore"][0]}:{r["skore"][1]}</b>{" · výměna stran" if r["zmena"] == "strany" else " · konec setu" if r["zmena"] else ""}</td></tr>' for i, r in enumerate(s['vymeny'], 1))
-    hm = ''.join(f'<figure><img alt="Heatmapa postavení: {e(J[k])}" src="data:image/png;base64,{heatmapa(pol[k]["xy"])}"><figcaption><b>{e(J[k])}</b><br>vidět {podil(pol[k]["videt"], pol[k]["snimky"]).split(" (")[0]} času ve hře</figcaption></figure>' for k in ID)
+    G = [('Podání', ('Počet', 'Esa', 'Chyby')), ('Příjem', ('Počet', 'Chyby')), ('Útok', ('Počet', 'Body', 'Chyby', 'Úspěšnost')), ('z toho smeče', ('Počet', 'Body', 'Chyby', 'Úspěšnost')), ('Skoky', ('Úspěšné',)), ('Pohyb', ('Naběháno',))]
+    sk_col = ''.join(f'<colgroup span="{len(c)}"></colgroup>' for _, c in G); sk_nad = ''.join(f'<th colspan="{len(c)}" scope="colgroup">{n}</th>' for n, c in G); sk_pod = ''.join(f'<th scope="col">{x}</th>' for _, c in G for x in c)
+    celkem = lambda h: (h['doteky'], h['esa'] + h['utok_body'], h['podani_chyby'] + h['prijem_chyby'] + h['utok_chyby'] + h['jine_chyby'])
+    ct = ''.join(f'<tr><th scope="row">{e(J[k])}</th>' + ''.join(f'<td>{x}</td>' for x in celkem(H[k])) + '</tr>' for k in ID)
+    Z = {'utok': 'útok', 'eso': 'eso', 'chyba': 'chyba', None: '?'}; cas = lambda f: '{}:{:02d}'.format(*divmod(round(f / FPS), 60))
+    zdroj = lambda r: Z[r['zdroj']] + (f' {e(J[r["autor"]])}' if r['autor'] else '') + (f' ({r["chyba"]})' if r['chyba'] else '')
+    vt = ''.join(f'<tr><td>{i}</td><td>{cas(r["zacatek"])}</td><td>{e(J[osoba(r["podani"], r["otoceno"])]) if r["podani"] else "?"}</td><td>{r["delka"]:.1f} s</td><td>{r["prelety"]}</td>'
+                 f'<td>{"AB"[r["vitez"]] if r["vitez"] is not None else "neurčeno"}</td><td>{zdroj(r)}</td><td><b>{r["skore"][0]}:{r["skore"][1]}</b>{" · výměna stran" if r["zmena"] == "strany" else " · konec setu" if r["zmena"] else ""}</td></tr>' for i, r in enumerate(s['vymeny'], 1))
+    def mapa(k):
+        t = f'<figcaption><b>{e(J[k])}</b> · vidět {podil(pol[k]["videt"], pol[k]["snimky"]).split(" (")[0]} času ve hře</figcaption>'; o = f'<img alt="Heatmapa postavení: {e(J[k])}" src="data:image/png;base64,{heatmapa(pol[k]["xy"], k[0] == "A")}">'
+        return f'<figure>{t + o if k[0] == "A" else o + t}</figure>'
+    hm = ''.join(f'<div>{mapa("A" + n)}{mapa("B" + n)}</div>' for n in '12')
     R = s['vymeny']; d = np.mean([r['delka'] for r in R]) if R else 0; m = np.mean([r['prelety'] for r in R]) if R else 0
     return f'''<!DOCTYPE html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(nazev)}</title>
 <style>body{{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f6f3ec;color:#1d2b33}}main{{max-width:1080px;margin:auto;padding:24px 16px 48px}}h1{{font-size:1.1rem;font-weight:600;margin:0}}h2{{font-size:1.15rem;margin:36px 0 8px}}
 .s{{display:grid;grid-template-columns:1fr auto 1fr;gap:20px;align-items:center;background:#12384a;color:#fff;border-radius:10px;padding:22px;margin:12px 0}}.s b{{font-size:3rem;line-height:1;font-variant-numeric:tabular-nums}}.s span:last-child{{text-align:right}}
 .w{{overflow-x:auto}}table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}th,td{{padding:7px 10px;border-bottom:1px solid #d9d2c3;text-align:right;white-space:nowrap}}th:first-child,td:first-child{{text-align:left}}thead th{{font-size:.85rem;color:#52646e;vertical-align:bottom}}
-.h{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}}figure{{margin:0}}img{{width:100%;border-radius:6px}}p{{color:#52646e;max-width:70ch}}</style>
+.g colgroup+colgroup{{border-left:2px solid #d9d2c3}}.g thead tr:first-child th{{text-align:center;font-size:1rem;color:#1d2b33;border-bottom:0;padding-bottom:0}}
+.h{{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:640px}}figure{{margin:0}}img{{width:100%;display:block}}.h figure:first-child img{{border-radius:6px 6px 0 0}}.h figure:last-child img{{border-radius:0 0 6px 6px}}figcaption{{padding:6px 0}}p{{color:#52646e;max-width:70ch}}</style>
 <main><h1>{e(nazev)}</h1><div class="s"><span>{e(tym[0])}</span><b>{sk}</b><span>{e(tym[1])}</span></div>
 <p>{len(R)} výměn, průměrná délka {d:.1f} s, průměrně {m:.1f} přeletu přes síť.</p>
 <h2>Týmy</h2><div class="w"><table><thead><tr><th></th><th>{e(tym[0])}</th><th>{e(tym[1])}</th></tr></thead><tbody>{tt}</tbody></table></div>
-<h2>Hráči</h2><div class="w"><table><thead><tr><th></th><th>Podání</th><th>Esa</th><th>Chyby<br>podání</th><th>Příjem</th><th>Chyby<br>příjmu</th><th>Útoky</th><th>Body</th><th>Chyby</th><th>Úspěšnost</th><th>Smeče</th><th>Body</th><th>Chyby</th><th>Úspěšnost</th><th>Úspěšné<br>skoky</th><th>Naběháno</th></tr></thead><tbody>{ht}</tbody></table></div>
-<h2>Postavení během výměn</h2><p>Vlastní půlka při pohledu zezadu na síť, síť je nahoře. Počítá se jen čas od podání do konce výměny.</p><div class="h">{hm}</div>
+<h2>Hráči celkem</h2><div class="w"><table><thead><tr><th></th><th>Doteky</th><th>Body</th><th>Chyby</th></tr></thead><tbody>{ct}</tbody></table></div>
+<p>Body jsou esa a body z útoku. Chyby jsou všechny dohromady, i třetí dotek, který nešel přes síť, a pokažená nahrávka, které v podrobné tabulce nejsou.</p>
+<h2>Hráči podrobně</h2><div class="w"><table class="g"><colgroup><col></colgroup>{sk_col}<thead><tr><th></th>{sk_nad}</tr><tr><th></th>{sk_pod}</tr></thead><tbody>{ht}</tbody></table></div>
+<h2>Postavení během výměn</h2><p>Hřiště shora: nahoře tým A, dole tým B, uprostřed síť. Počítá se jen čas od podání do konce výměny.</p><div class="h">{hm}</div>
 <h2>Průběh</h2><div class="w"><table><thead><tr><th>#</th><th>Čas</th><th>Podání</th><th>Délka</th><th>Přelety</th><th>Bod</th><th>Zdroj</th><th>Skóre</th></tr></thead><tbody>{vt}</tbody></table></div></main></html>'''
 
 if __name__ == '__main__':

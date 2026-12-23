@@ -39,7 +39,7 @@ def spocti(V, vitezove, strany=(), **pravidla):
             if not rucne and r['bod'] and not z.konec and (sum(z.skore) + 1) % z.meze()[1] == 0 and f not in S: S.append(f); S.sort(); nove = True; break
             if r['bod_dopad'] and z.ukonci(z.tym(r['bod_dopad'])): r['bod'] = r['bod_dopad']      # poslední bod setu: další podání už je nový set
             r['vitez'] = z.tym(r['bod']) if r['bod'] and not z.konec else None; co = z.bod(r['vitez']) if r['vitez'] is not None else None
-            r['skore'] = z.sety[-1] if co in ('set', 'konec') else tuple(z.skore); r['zmena'] = co
+            r['skore'] = z.sety[-1] if co in ('set', 'konec') else tuple(z.skore); r['zmena'] = None if rucne and co == 'strany' else co
             if co in ('set', 'konec') and f not in setkonec:
                 setkonec.append(f); nove = True
                 if not rucne and f not in S: S.append(f); S.sort()
