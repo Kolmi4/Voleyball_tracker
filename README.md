@@ -92,6 +92,15 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - `identita.py`: rozdíl vzhledu spoluhráčů se zjistí z celého videa, prohození se opraví zpětně. Kdyby byli oba oblečení stejně, nepomůže.
 - `players.py`: jasně viditelný hráč se nezahazuje, i když je daleko od obou stop.
 - Výměna začíná podáním (nadhoz a úder u koncové čáry), stačí jeden dotek, ztracený míč ji do 2 s nepřeruší, čtvrtý dotek je možný.
-- Vítěz podle dalšího podání platí jen do 30 s a na stejných stranách. Výměna stran hřiště zatím není ošetřená.
+- Vítěz podle dalšího podání platí jen do 30 s.
 - Zbývá: 16 doteků navíc na IMG_8860 (3 uvnitř výměn), 2 nenalezené doteky, poslední výměna videa nemá kontrolu dalším podáním.
 - Testy pravidel: `python tests/test_vymeny.py`.
+
+## Skóre a statistiky
+    python src/statistiky.py udalosti.json players.pkl zapas.html --jmena "A1=Petr,A2=Jan"      # se správnou proměnnou ZABER
+    python tests/test_statistiky.py
+
+`skore.py` drží body a sety, `statistiky.py` počítá podle definic v `ZADANI.md` a uloží stránku a JSON. Týmy strany nemění; kdyby ano, `--strany` se snímky výměn nebo `auto`.
+- 40 náhodných umělých zápasů bez výměny stran a stejných 40 s ní: skóre i sety sedí přesně. Předpokládá se, že se našly všechny výměny.
+- IMG_8860 proti ručnímu zápisu: skóre 4:3, zdroje bodů 7/7, přelety 7/7. Liší se příjem: chybí jeden u A1 (nenalezený dotek) a je navíc jeden u B2 (dotek, který z videa nejde potvrdit). Není to nezávislý test.
+- Metry nemají s čím porovnat, ber je orientačně.

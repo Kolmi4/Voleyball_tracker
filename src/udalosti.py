@@ -65,6 +65,10 @@ def analyze(motion, ball, players):
         if not f: return None
         q = min(f, key=lambda q: abs(q - t)); b, g = PL[q][k]; T = H[q - a]
         return warp(T, (b[0] + b[2] / 2, b[1])) / SC, warp(T, (b[0] + b[2] / 2, b[1] + b[3])) / SC, g
+    def horem(k, t, p):
+        """Úder nad hlavou: míč je výš nad nohama než běžná výška hráče (rámeček sám nestačí, zahrnuje i zvednuté ruce)."""
+        b = box(k, t); h = [PL[q][k][0][3] for q in range(int(t) - 60, int(t) + 61) if k in PL.get(q, {})]
+        return None if b is None else bool((b[1][1] - p[1]) * SC / np.median(h) > 1)
     # uzly: začátek prvního letu, zlomy mezi lety, konec posledního letu; mezera > 25 snímků = nová část
     N = []
     for n, l in enumerate(L):
@@ -119,13 +123,15 @@ def analyze(motion, ball, players):
         jist = round(float(1 / (1 + np.exp(M[t][j] - second))), 2)
         if nd['o'] is None and k != 'zem': k = 'ztracen'                    # míč po letu zmizel, dotek není doložený
         misto = None if k == 'ztracen' else warp(G, nd['p']) if k == 'zem' else (box(k, nd['t']) or (0, 0, None))[2]      # nevidět hráče = místo neznámé
-        ev.append(dict(snimek=round(nd['t']), kdo=k, poradi=c, jistota=jist, novy=nd['i'] is None, misto=misto if misto is None else [round(float(q), 1) for q in misto]))
+        ev.append(dict(snimek=round(nd['t']), kdo=k, poradi=c, jistota=jist, novy=nd['i'] is None, misto=misto if misto is None else [round(float(q), 1) for q in misto], horem=horem(k, nd['t'], nd['p']) if k in IDS else None))
     for q, e in zip(ev, ev[1:]):
         if q['novy'] and q['kdo'] == e['kdo'] and e['kdo'] in IDS: q['kdo'] = 'nadhoz'; e['novy'] = True; e['poradi'] = 1
     return ev, L
 
-def rallies(ev, start=0):
-    """Výměny od podání po dopad nebo ztrátu míče. Bod je návrh z místa dopadu a z toho, kdo podává příště; nejisté potvrzuje člověk."""
+def rallies(ev, start=0): return vitezove(useky(ev, start))
+
+def useky(ev, start=0):
+    """Výměny od podání po dopad nebo ztrátu míče. Bod je zatím jen z místa dopadu."""
     parts, R = [], []
     for e in ev:
         q = parts[-1][-1] if parts else None
@@ -145,27 +151,35 @@ def rallies(ev, start=0):
         else: J.append(p)
     for p in J:
         D = [e for e in p if e['kdo'] in IDS]; s = podani(p); zac = bool(D) and len(D) > 1 and p[0]['snimek'] - start <= 30
+        D = [e for i, e in enumerate(D) if not i or e['snimek'] - D[i-1]['snimek'] >= 15]      # do 0,5 s po doteku jde o odraz od sítě
         if not s and not zac: continue                                     # přihrávka míče mimo hru
-        z = p[-1]; r = dict(zacatek=D[0]['snimek'], konec=z['snimek'], podani=D[0]['kdo'] if s else None, podani_jiste=s == 'jiste', doteku=len(D), posledni=D[-1]['kdo'], bod=None, jistota=0., duvod='míč se ztratil, dopad není vidět')
+        z = p[-1]; r = dict(zacatek=D[0]['snimek'], konec=z['snimek'], podani=D[0]['kdo'] if s else None, podani_jiste=s == 'jiste', doteku=len(D), posledni=D[-1]['kdo'], doteky=[dict(snimek=e['snimek'], kdo=e['kdo'], horem=e.get('horem')) for e in D], dopad=z['misto'] if z['kdo'] == 'zem' else None, bod=None, jistota=0., duvod='míč se ztratil, dopad není vidět')
         if z['kdo'] == 'zem':
             gx, gy = z['misto']; m = min(gx, 8 - gx, gy, 16 - gy)            # vzdálenost od nejbližší čáry, záporná = aut
             lose = ('A' if gy < 8 else 'B') if m >= 0 else D[-1]['kdo'][0]
             r.update(bod='B' if lose == 'A' else 'A', duvod=f'dopad {"v kurtu" if m >= 0 else "v autu"}, {abs(m):.1f} m od čáry',
                      jistota=round(min(z['jistota'], D[-1]['jistota'], .5 + min(abs(m), 1) / 2), 2))
         r['bod_dopad'] = r['bod']; R.append(r)
+    return R
+
+def vitezove(R, strany=(), konce=()):
+    """Doplní vítěze podle dalšího podání. strany = snímky, kdy si týmy vyměnily strany; A a B jsou vždy půlky hřiště v době výměny.
+    konce = snímky konců setů: nový set začíná podáním, které o vítězi předchozí výměny nic neříká."""
     # kdo vyhraje, podává: jisté podání hned další výměny do 30 s určí vítěze; možné podání, které tomu odporuje, nebyla výměna
     O = []
-    for r in R[::-1]:
+    for r in map(dict, R[::-1]):
         n = O[-1] if O else None
-        if n and n['podani_jiste'] and n['zacatek'] - r['konec'] <= 900:
-            w = n['podani'][0]; ok = r['bod'] == w
+        if n and n['podani_jiste'] and n['zacatek'] - r['konec'] <= 900 and not any(r['konec'] < s <= n['zacatek'] for s in konce):
+            w = n['podani'][0]
+            if sum(r['konec'] < s <= n['zacatek'] for s in strany) % 2: w = 'AB'[w == 'A']      # podávající mezitím přešel na druhou půlku
+            ok = r['bod'] == w
             if r['podani'] and not r['podani_jiste'] and r['bod'] and not ok: continue
-            r['duvod'] += f"; dál podává {w}" + ('' if ok or r['bod'] is None else ', ROZPOR')
+            r['duvod'] += f"; dál podává {'tým z ' if w != n['podani'][0] else ''}{w}" + ('' if ok or r['bod'] is None else ', ROZPOR')
             r['jistota'] = max(r['jistota'], .95) if ok else .85 if r['bod'] is None else .6; r['bod'] = w
         O.append(r)
     return O[::-1]
 
 if __name__ == '__main__':
-    ev, L = analyze(*sys.argv[1:4]); R = rallies(ev, int(np.load(sys.argv[1])['start'])); json.dump(dict(udalosti=ev, vymeny=R), open(sys.argv[4], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    ev, L = analyze(*sys.argv[1:4]); U = useky(ev, int(np.load(sys.argv[1])['start'])); R = vitezove(U); json.dump(dict(udalosti=ev, vymeny=R, surove=U), open(sys.argv[4], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for e in ev: print(e)
     for r in R: print('výměna', r)

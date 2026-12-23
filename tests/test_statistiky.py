@@ -1,0 +1,52 @@
+"""Skóre, výměna stran a statistiky na umělých zápasech. Spuštění: python tests/test_statistiky.py"""
+import os, random, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+import numpy as np
+from skore import Zapas, spocti
+from statistiky import polohy, rozbor, statistiky
+from udalosti import vitezove
+
+def v(t, *doteky, bod=None, dopad=None, podani=True):
+    D = [dict(snimek=t + 30 * i, kdo=k[:2], horem=k.endswith('h')) for i, k in enumerate(doteky)]
+    return dict(zacatek=t, konec=t + 30 * len(D), podani=D[0]['kdo'] if podani else None, podani_jiste=podani, doteky=D, doteku=len(D), posledni=D[-1]['kdo'], dopad=dopad, bod=bod, bod_dopad=bod, jistota=.9, duvod='')
+def R(*a, **k): A, z, p = rozbor(v(0, *a, **k)); return sorted(A), z, p
+
+def test_zdroje():
+    assert R('A1', bod='A') == ([('A1', 'esa'), ('A1', 'podani')], 'eso', 1)
+    assert R('A1', bod='B') == ([('A1', 'podani'), ('A1', 'podani_chyby')], 'chyba', 0)
+    assert R('A1', 'B2', bod='A', dopad=[3, 9])[0] == sorted([('A1', 'podani'), ('B2', 'prijem'), ('B2', 'prijem_chyby'), ('A1', 'esa')])
+    a, z, p = R('A1', 'B2', 'B1', 'B2h', bod='B', dopad=[3, 3]); assert z == 'utok' and p == 2 and {('B2', 'utok_body'), ('B2', 'smec_body'), ('B2', 'smec')} <= set(a)
+    a, z, p = R('A1', 'B2', 'B1', 'B2', bod='B', dopad=[3, 3]); assert ('B2', 'utok_body') in a and not any('smec' in c for _, c in a)          # bagr není smeč
+    a, z, p = R('A1', 'B2', 'B1', 'B2h', bod='A', dopad=[3, -1]); assert z == 'chyba' and ('B2', 'smec_chyby') in a
+    a, z, p = R('A1', 'B2', 'B1', 'B2h', 'A2', bod='B', dopad=[3, 2]); assert z == 'utok' and a.count(('B2', 'utok')) == 1 and ('B2', 'smec_body') in a
+    a, z, p = R('A1', 'B2', 'B1', bod='A', dopad=[3, 12]); assert z == 'chyba' and not any('utok' in c for _, c in a)                              # pokažená nahrávka
+    a, z, p = R('A1', 'B2', 'B1', 'B2', 'B1', 'A2', bod='A'); assert z == 'chyba' and not any(k == 'A2' for k, _ in a)                          # čtyři doteky
+
+def test_pravidla_zapasu():
+    z = Zapas(); o = [z.bod(0) for _ in range(21)]; assert o[6] == o[13] == 'strany' and o[20] == 'set' and z.sety == [(21, 0)]
+    z = Zapas(); [z.bod(i % 2) for i in range(40)]; assert z.bod(0) is None and z.skore == [21, 20]; z.bod(1); z.bod(1); assert z.bod(1) == 'set' and z.sety == [(21, 23)]
+    z = Zapas(); [z.bod(0) for _ in range(21)]; [z.bod(1) for _ in range(21)]; o = [z.bod(0) for _ in range(15)]; assert o[4] == 'strany' and o[-1] == 'konec' and z.vyhrane() == [2, 1]
+
+def test_cely_zapas():
+    """Náhodné zápasy bez výměny stran i s ní: z podání a neúplných dopadů se musí obnovit přesné skóre přes sety."""
+    for seed, strany in [(s, m) for s in range(40) for m in ((), 'auto')]:
+        g = random.Random(seed); z, V, t, pod, body = Zapas(), [], 100, 0, []
+        while not z.konec:
+            if not strany: z.otoceno = False
+            s = z.pulka(pod); w = g.random() < .5; w = int(w); pw = z.pulka(w); konci = z.ukonci(w)
+            V.append(v(t, s + '1', bod=pw if konci or g.random() < .5 else None)); body.append(w); co = z.bod(w); pod = g.randrange(2) if co == 'set' else w; t += 400
+        r, k = spocti(V, vitezove, strany); assert k.sety == z.sety and [q['vitez'] for q in r] == body, seed
+
+def test_sideout_a_rucni_strany():
+    V = [v(100, 'A1', bod=None), v(500, 'B1', bod=None), v(900, 'A2', bod='A')]          # mezi 2. a 3. výměnou si týmy prohodily strany
+    s = statistiky(V, [800]); assert [r['vitez'] for r in s['vymeny']] == [1, 1, 1] and s['skore'] == [0, 3]
+    a, b = s['tymy']; assert (a['podani_vymen'], a['breakpoint'], b['sideout'], b['breakpoint'], b['serie'], b['vedeni']) == (1, 0, 1, 2, 3, 3)
+    assert s['hraci']['B2']['esa'] == 1 and s['hraci']['A2']['podani'] == 0              # po výměně stran je hráč z A2 z druhého týmu
+
+def test_metry_jen_ve_hre():
+    g = np.random.default_rng(1); PL = {f: {'A1': (None, (2 + min(max(f - 100, 0), 90) * .05 + g.normal(0, .03), 4))} for f in range(400)}
+    R = [dict(zacatek=100, konec=190, otoceno=False)]; p = polohy(PL, R)['A1']; assert abs(p['m'] - 4.5) < .4 and p['snimky'] == 91
+
+if __name__ == '__main__':
+    for n, t in list(globals().items()):
+        if n.startswith('test_'): t(); print('OK', n)
