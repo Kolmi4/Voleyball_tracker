@@ -5,7 +5,7 @@ import argparse, base64, cv2, html, json, numpy as np, pickle
 from udalosti import FPS, vitezove
 from skore import spocti
 ID = ('A1', 'A2', 'B1', 'B2')
-POL = ('podani', 'esa', 'podani_chyby', 'prijem', 'prijem_chyby', 'utok', 'utok_body', 'utok_chyby', 'smec', 'smec_body', 'smec_chyby')
+POL = ('podani', 'esa', 'podani_chyby', 'prijem', 'prijem_chyby', 'utok', 'utok_body', 'utok_chyby', 'smec', 'smec_body', 'smec_chyby', 'skoky', 'skoky_ok')
 
 def rozbor(r):
     """Jedna výměna: (seznam (půlka+číslo, položka), zdroj bodu, přelety). Hráči jsou označení podle půlky v době výměny."""
@@ -35,6 +35,16 @@ def rozbor(r):
     if N[len(D) - 1] == 1: utok_soupere = D[-2] if len(D) > 1 else None; A.extend([(utok_soupere['kdo'], 'utok_body')] + ([(utok_soupere['kdo'], 'smec_body')] if utok_soupere['horem'] else []) if utok_soupere else []); return A, 'utok', prelety
     return A, 'chyba', prelety
 
+def skoky_vymeny(r, skoky, dalsi=None):
+    """[(půlka+číslo, úspěšný)]. Úspěšný = po skoku výměna pokračovala dalším dotekem, nebo ji tým hned vyhrál. Hráč dopadne i chvíli po konci výměny."""
+    out = []
+    for s in skoky:
+        if not r['zacatek'] <= s['snimek'] <= min(r['konec'] + 45, (dalsi or 1e9) - 1): continue
+        t = max((d['snimek'] for d in r['doteky'] if d['kdo'] == s['kdo'] and s['snimek'] - 45 <= d['snimek'] <= s['konec']), default=s['snimek'])      # dotek při skoku
+        dal = any(d['snimek'] > t for d in r['doteky'])
+        if dal or r['bod']: out.append((s['kdo'], dal or r['bod'] == s['kdo'][0]))      # bez známého konce výměny se skok nepočítá
+    return out
+
 def osoba(k, otoceno):
     """Hráč podle rozestavení na začátku. Po výměně stran předpokládá stejné číslo ve dvojici."""
     return ('B' if k[0] == 'A' else 'A') + k[1] if otoceno else k
@@ -62,10 +72,12 @@ def heatmapa(xy, s=30):
     cv2.rectangle(im, (s, s), (9 * s, 9 * s), (120, 90, 50), 2); cv2.line(im, (s // 2, s), (10 * s - s // 2, s), (60, 40, 20), 5)
     return base64.b64encode(cv2.imencode('.png', im)[1]).decode()
 
-def statistiky(V, strany=(), **pravidla):
+def statistiky(V, strany=(), skoky=(), **pravidla):
     R, z = spocti(V, vitezove, strany, **pravidla); H = {k: dict.fromkeys(POL, 0) for k in ID}
     T = [dict(body=0, prijem_vymen=0, sideout=0, podani_vymen=0, breakpoint=0, utok=0, eso=0, chyba=0, serie=0, vedeni=0) for _ in (0, 1)]; serie, minuly = 0, None
-    for r in R:
+    for r, n in zip(R, R[1:] + [None]):
+        r['skoky'] = skoky_vymeny(r, skoky, n and n['zacatek'])
+        for k, ok in r['skoky']: H[osoba(k, r['otoceno'])]['skoky'] += 1; H[osoba(k, r['otoceno'])]['skoky_ok'] += ok
         A, r['zdroj'], r['prelety'] = rozbor(r); r['delka'] = (r['konec'] - r['zacatek']) / FPS; w = r['vitez']
         for k, co in A: H[osoba(k, r['otoceno'])][co] += 1
         if w is None: continue
@@ -85,8 +97,8 @@ def stranka(s, pol, J, nazev):
     radky = [('Side-out', [podil(t['sideout'], t['prijem_vymen']) for t in T]), ('Break point', [podil(t['breakpoint'], t['podani_vymen']) for t in T]), ('Body z útoku', [t['utok'] for t in T]),
              ('Esa', [t['eso'] for t in T]), ('Body z chyb soupeře', [t['chyba'] for t in T]), ('Nejdelší série bodů', [t['serie'] for t in T]), ('Největší vedení', [t['vedeni'] for t in T])]
     tt = ''.join(f'<tr><th scope="row">{n}</th>' + ''.join(f'<td>{v}</td>' for v in vs) + '</tr>' for n, vs in radky)
-    ht = ''.join(f'<tr><th scope="row">{e(J[k])}</th>' + ''.join(f'<td>{H[k][c]}</td>' for c in POL[:8]) + f'<td>{podil(H[k]["utok_body"], H[k]["utok"])}</td>' + ''.join(f'<td>{H[k][c]}</td>' for c in POL[8:]) +
-                 f'<td>{podil(H[k]["smec_body"], H[k]["smec"])}</td><td>{pol[k]["m"]:.0f} m</td></tr>' for k in ID)
+    ht = ''.join(f'<tr><th scope="row">{e(J[k])}</th>' + ''.join(f'<td>{H[k][c]}</td>' for c in POL[:8]) + f'<td>{podil(H[k]["utok_body"], H[k]["utok"])}</td>' + ''.join(f'<td>{H[k][c]}</td>' for c in POL[8:11]) +
+                 f'<td>{podil(H[k]["smec_body"], H[k]["smec"])}</td><td>{podil(H[k]["skoky_ok"], H[k]["skoky"])}</td><td>{pol[k]["m"]:.0f} m</td></tr>' for k in ID)
     Z = {'utok': 'útok', 'eso': 'eso', 'chyba': 'chyba soupeře', None: '?'}
     vt = ''.join(f'<tr><td>{i}</td><td>{r["zacatek"]/FPS:.0f} s</td><td>{e(J[osoba(r["podani"], r["otoceno"])]) if r["podani"] else "?"}</td><td>{r["delka"]:.1f} s</td><td>{r["prelety"]}</td>'
                  f'<td>{e(tym[r["vitez"]]) if r["vitez"] is not None else "neurčeno"}</td><td>{Z[r["zdroj"]]}</td><td><b>{r["skore"][0]}:{r["skore"][1]}</b>{" · výměna stran" if r["zmena"] == "strany" else " · konec setu" if r["zmena"] else ""}</td></tr>' for i, r in enumerate(s['vymeny'], 1))
@@ -100,14 +112,14 @@ def stranka(s, pol, J, nazev):
 <main><h1>{e(nazev)}</h1><div class="s"><span>{e(tym[0])}</span><b>{sk}</b><span>{e(tym[1])}</span></div>
 <p>{len(R)} výměn, průměrná délka {d:.1f} s, průměrně {m:.1f} přeletu přes síť.</p>
 <h2>Týmy</h2><div class="w"><table><thead><tr><th></th><th>{e(tym[0])}</th><th>{e(tym[1])}</th></tr></thead><tbody>{tt}</tbody></table></div>
-<h2>Hráči</h2><div class="w"><table><thead><tr><th></th><th>Podání</th><th>Esa</th><th>Chyby<br>podání</th><th>Příjem</th><th>Chyby<br>příjmu</th><th>Útoky</th><th>Body</th><th>Chyby</th><th>Úspěšnost</th><th>Smeče</th><th>Body</th><th>Chyby</th><th>Úspěšnost</th><th>Naběháno</th></tr></thead><tbody>{ht}</tbody></table></div>
+<h2>Hráči</h2><div class="w"><table><thead><tr><th></th><th>Podání</th><th>Esa</th><th>Chyby<br>podání</th><th>Příjem</th><th>Chyby<br>příjmu</th><th>Útoky</th><th>Body</th><th>Chyby</th><th>Úspěšnost</th><th>Smeče</th><th>Body</th><th>Chyby</th><th>Úspěšnost</th><th>Úspěšné<br>skoky</th><th>Naběháno</th></tr></thead><tbody>{ht}</tbody></table></div>
 <h2>Postavení během výměn</h2><p>Vlastní půlka při pohledu zezadu na síť, síť je nahoře. Počítá se jen čas od podání do konce výměny.</p><div class="h">{hm}</div>
 <h2>Průběh</h2><div class="w"><table><thead><tr><th>#</th><th>Čas</th><th>Podání</th><th>Délka</th><th>Přelety</th><th>Bod</th><th>Zdroj</th><th>Skóre</th></tr></thead><tbody>{vt}</tbody></table></div></main></html>'''
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); [a.add_argument(n) for n in ('udalosti', 'players', 'vystup')]; a.add_argument('--strany'); a.add_argument('--jmena', default=''); a.add_argument('--nazev', default='Zápas'); a = a.parse_args()
     J = {k: k for k in ID} | dict(x.split('=') for x in a.jmena.split(',') if x); st = 'auto' if a.strany == 'auto' else [int(x) for x in (a.strany or '').split(',') if x]
-    s = statistiky(json.load(open(a.udalosti, encoding='utf-8'))['surove'], st); pol = polohy(pickle.load(open(a.players, 'rb')), s['vymeny'])
+    d = json.load(open(a.udalosti, encoding='utf-8')); s = statistiky(d['surove'], st, d.get('skoky', ())); pol = polohy(pickle.load(open(a.players, 'rb')), s['vymeny'])
     open(a.vystup, 'w', encoding='utf-8').write(stranka(s, pol, J, a.nazev))
     json.dump({k: v for k, v in s.items()} | dict(jmena=J, metry={k: round(pol[k]['m'], 1) for k in ID}), open(a.vystup.rsplit('.', 1)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('sety', s['sety'], 'skóre', s['skore']); print(s['tymy']); [print(k, {c: v for c, v in s['hraci'][k].items() if v}, f"{pol[k]['m']:.0f} m, vidět {pol[k]['videt']}/{pol[k]['snimky']}") for k in ID]

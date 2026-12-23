@@ -43,6 +43,13 @@ def test_sideout_a_rucni_strany():
     a, b = s['tymy']; assert (a['podani_vymen'], a['breakpoint'], b['sideout'], b['breakpoint'], b['serie'], b['vedeni']) == (1, 0, 1, 2, 3, 3)
     assert s['hraci']['B2']['esa'] == 1 and s['hraci']['A2']['podani'] == 0              # po výměně stran je hráč z A2 z druhého týmu
 
+def test_skoky():
+    V = [v(100, 'A1', 'B2', 'B1', 'B2h', bod='B', dopad=[3, 3]), v(500, 'B1', 'A1', bod='B', dopad=[3, 2]), v(900, 'B1', 'A2', bod='A', dopad=[3, 12])]
+    S = [dict(snimek=a, konec=a + 20, kdo=k) for a, k in ((135, 'B2'), (535, 'A1'), (590, 'A2'), (935, 'A2'), (1200, 'A1'))]
+    h = statistiky(V, skoky=S)['hraci']      # B2 zachránil příjem, A1 ne, A2 jednou pozdě po výměně nedosáhl a jednou skokem vyhrál, poslední je mimo hru
+    assert [(h[k]['skoky'], h[k]['skoky_ok']) for k in ('A1', 'A2', 'B1', 'B2')] == [(1, 0), (2, 1), (0, 0), (1, 1)]
+    assert statistiky([v(100, 'A1', 'B2')], skoky=S[:1])['hraci']['B2']['skoky'] == 0      # neznámý konec výměny
+
 def test_metry_jen_ve_hre():
     g = np.random.default_rng(1); PL = {f: {'A1': (None, (2 + min(max(f - 100, 0), 90) * .05 + g.normal(0, .03), 4))} for f in range(400)}
     R = [dict(zacatek=100, konec=190, otoceno=False)]; p = polohy(PL, R)['A1']; assert abs(p['m'] - 4.5) < .4 and p['snimky'] == 91

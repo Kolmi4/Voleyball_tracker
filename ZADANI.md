@@ -14,6 +14,7 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 | Příjem: počet, chyby | funguje, když se najde dotek | střední |
 | Útok: počet, body, chyby, úspěšnost | funguje | střední |
 | Smeče: počet, body, chyby, úspěšnost | funguje | střední |
+| Skoky po míči: počet, úspěšné | funguje, ověřené jen na třech skocích | střední |
 | Zdroj bodu: útok, eso, chyba soupeře | funguje | střední |
 | Heatmapa postavení jen během výměny | funguje | dobrá u bližšího týmu, horší do hloubky u vzdálenějšího |
 | Naběhané metry | funguje, přesnost neověřená | orientační, chvění polohy se musí vyhladit |
@@ -29,6 +30,7 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
   Zkouška: míč výš než běžná výška hráče od nohou = horem. Na 28 dotecích posouzených od oka sedělo 25 (z 8 útoků 7), hranice je ale zvolená na stejných datech.
 - **Bod z útoku:** po útoku soupeř míč už nevrátí. **Chyba útoku:** aut, síť nebo míč zablokovaný zpět na zem útočníka.
 - **Bloky** se samostatně nepočítají (rozhodnutí uživatele).
+- **Skok po míči:** hráč se při výměně vrhne za míčem a skončí na zemi, i na kolenou. **Úspěšný**, když výměna po něm pokračovala nebo ji tým hned vyhrál, jinak neúspěšný. Skok směrem ke kameře nebo od ní nemusí být poznat.
 - **Úspěšnost útoku:** body ÷ všechny útoky.
 - **Side-out:** vyhrané výměny při příjmu ÷ všechny příjmové výměny. **Break point:** totéž při vlastním podání.
 - **Heatmapa a metry:** jen od podání do konce výměny.

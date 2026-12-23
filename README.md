@@ -97,10 +97,12 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Testy pravidel: `python tests/test_vymeny.py`.
 
 ## Skóre a statistiky
+    python src/skoky.py motion.npz yolox.pkl players.pkl udalosti.json      # nepovinné: skoky po míči
     python src/statistiky.py udalosti.json players.pkl zapas.html --jmena "A1=Petr,A2=Jan"      # se správnou proměnnou ZABER
     python tests/test_statistiky.py
 
 `skore.py` drží body a sety, `statistiky.py` počítá podle definic v `ZADANI.md` a uloží stránku a JSON. Týmy strany nemění; kdyby ano, `--strany` se snímky výměn nebo `auto`.
 - 40 náhodných umělých zápasů bez výměny stran a stejných 40 s ní: skóre i sety sedí přesně. Předpokládá se, že se našly všechny výměny.
 - IMG_8860 proti ručnímu zápisu: skóre 4:3, zdroje bodů 7/7, přelety 7/7. Liší se příjem: chybí jeden u A1 (nenalezený dotek) a je navíc jeden u B2 (dotek, který z videa nejde potvrdit). Není to nezávislý test.
+- Skoky: v průběhu výměn všech videí tři nálezy (8860 B1 a A1, 8861 A2), všechny skutečné. Dva neúspěšné, u A2 záznam končí dřív než výměna, proto se nepočítá. Úspěšný skok v záznamech zatím není, pravidlo je ověřené jen testem.
 - Metry nemají s čím porovnat, ber je orientačně.
