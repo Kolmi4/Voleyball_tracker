@@ -1,0 +1,87 @@
+"""Vícesnímkový detektor míče bez naučených vah.
+1) snímky stabilizované do reference, 2) rozdíl proti mediánu okolních snímků,
+3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
+5) vyřazení bodů, které neleží na lokální parabole."""
+import cv2, numpy as np, pickle, sys
+from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
+X0, Y0, W, HH = 380, 0, 560, 580
+K = 8
+
+def load(a):
+    f, H = a
+    T = np.float64([[1, 0, -X0], [0, 1, -Y0], [0, 0, 1]])
+    return cv2.warpPerspective(cv2.imread(f'data/frames/{f:05d}.jpg'), T @ H, (W, HH), borderMode=cv2.BORDER_REPLICATE)
+
+def disc(r):
+    n = int(r * 1.8) + 1; y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
+    i = (d <= r).astype(np.float32); o = ((d > r + 1) & (d <= r * 1.7 + 1)).astype(np.float32)
+    return i / i.sum(), o / o.sum()
+
+def cand(t):
+    n = len(S); idx = [t + d for d in (-40, -32, -24, -16, -8, 8, 16, 24, 32, 40) if 0 <= t + d < n]
+    bg = np.median(S[idx], axis=0)
+    D = cv2.GaussianBlur(np.abs(S[t].astype(np.float32) - bg).max(2), (3, 3), 0)
+    D = np.minimum(D, 60)                         # kontrast nad 60 už nepřidává jistotu
+    best = np.full(D.shape, -1e9, np.float32)
+    for r in (4, 5.5, 7, 9):
+        i, o = disc(r); best = np.maximum(best, cv2.filter2D(D, -1, i) - 1.5 * cv2.filter2D(D, -1, o))
+    out = []
+    for _ in range(K):
+        _, v, _, (x, y) = cv2.minMaxLoc(best)
+        out.append((x + X0, y + Y0, v)); cv2.circle(best, (x, y), 9, -1e9, -1)
+    return out
+
+def link(C):
+    P = C[..., :2]; s = -np.clip(C[..., 2], 0, 60) / 10
+    n = len(C); V = s[0][:, None] + s[1][None]; B = []
+    d = np.linalg.norm(P[1][None] - P[0][:, None], axis=-1); V = V + np.where(d > 45, 6, 0)
+    for t in range(2, n):
+        acc = np.linalg.norm(P[t][None, None] - 2 * P[t-1][None, :, None] + P[t-2][:, None, None], axis=-1)
+        v = np.linalg.norm(P[t][None] - P[t-1][:, None], axis=-1)
+        c = V[:, :, None] + np.minimum(acc / 5, 5) + np.where(v > 45, 6, 0)[None]
+        B.append(c.argmin(0)); V = c.min(0) + s[t][None]
+    j, k = np.unravel_index(V.argmin(), V.shape); path = [k, j]
+    for b in B[::-1]: path.append(b[path[-1], path[-2]])
+    return np.array(path[::-1])
+
+def track(C, smin=0):
+    p = link(C); T = C[np.arange(len(C)), p]; ok = T[:, 2] > smin; keep = ok.copy()
+    for t in np.where(ok)[0]:                     # parabola v okně před / kolem / za bodem
+        best = 99
+        for a, b in ((-6, 1), (-3, 4), (0, 7)):
+            i = np.array([u for u in range(max(0, t+a), min(len(T), t+b)) if ok[u] and u != t])
+            if len(i) >= 4:
+                e = [abs(np.polyval(np.polyfit(i - t, T[i, d], 2 if len(i) > 4 else 1), 0) - T[t, d]) for d in (0, 1)]
+                best = min(best, np.hypot(*e))
+        keep[t] = best < 6
+    return T, keep
+
+def demote(C, H, a, yolox):
+    """Kandidát uvnitř rámečku osoby (hlava, lokty) ztrácí 25 bodů skóre; není vyřazen, míč může být v rukou."""
+    det = pickle.load(open(yolox, 'rb')); C = C.copy()
+    for i, h in enumerate(H):
+        q = cv2.perspectiveTransform(C[i, None, :, :2], np.linalg.inv(h))[0]
+        for c, x, y, w, hh, sc in det[a + i]:
+            if c == 0 and sc > .3:
+                C[i, (q[:, 0] > x) & (q[:, 0] < x + w) & (q[:, 1] > y - 2) & (q[:, 1] < y + hh), 2] -= 25
+    # kandidáti obecného detektoru (dobrý tam, kde míč splývá s pozadím za sítí)
+    E = np.zeros((len(C), 2, 3)); E[..., :2] = C[:, :1, :2]; E[..., 2] = -50
+    for i, h in enumerate(H):
+        q = sorted([d for d in det[a + i] if d[0] == 32 and d[5] > .1], key=lambda d: -d[5])[:2]
+        for j, d in enumerate(q): E[i, j] = (*cv2.perspectiveTransform(np.float64([[[d[1]+d[3]/2, d[2]+d[4]/2]]]), h)[0, 0], 30 + 30 * d[5])
+    return np.concatenate([C, E], 1)
+
+def run(motion, out, yolox):
+    global S
+    z = np.load(motion); a = int(z['start']); H = z['H']
+    with Pool(4) as p: S = np.array(p.map(load, [(a + i, h) for i, h in enumerate(H)], chunksize=16))
+    with Pool(4) as p: C = np.array(p.map(cand, range(len(S)), chunksize=8), np.float64)
+    np.save(out.replace('.pkl', '_cand.npy'), C)
+    T, keep = track(demote(C, H, a, yolox))
+    R = {}
+    for i, h in enumerate(H):
+        q = cv2.perspectiveTransform(np.float64([[T[i, :2]]]), np.linalg.inv(h))[0, 0]
+        if keep[i]: R[a + i] = (*q, T[i, 2])
+    pickle.dump(R, open(out, 'wb')); print(len(R), 'z', len(H), 'snímků s míčem')
+
+if __name__ == '__main__': cv2.setNumThreads(1); run(*sys.argv[1:4])
