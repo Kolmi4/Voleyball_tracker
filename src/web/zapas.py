@@ -106,8 +106,9 @@ def data(s, PL, nazev):
         nazev=nazev, pisky=pisky(), slapano=maska(cely_zapas(M)), vymeny=V, teplo={k: v[0] for k, v in t.items()}, vrchol={k: v[1] for k, v in t.items()}, stred={k: np.round(np.median(q, 0), 1).tolist() if len(q) else None for k, q in pol.items()})
 
 def vloz(sablona, d):
-    """Stránka ze šablony s daty uvnitř."""
-    return open(os.path.join(TADY, sablona), encoding='utf-8').read().replace('/*DATA*/null', json.dumps(d, ensure_ascii=False).replace('<', '\\u003c'))
+    """Stránka ze šablony; vzhled, společné funkce i data jsou uvnitř. Data se vkládají poslední, aby se v nich už nic nenahrazovalo."""
+    cti = lambda n: open(os.path.join(TADY, n), encoding='utf-8').read()
+    return cti(sablona).replace('/*STYL*/', cti('zapas.css')).replace('/*SPOLECNE*/', cti('spolecne.js')).replace('/*DATA*/null', json.dumps(d, ensure_ascii=False).replace('<', '\\u003c'))
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); [a.add_argument(n) for n in ('statistiky', 'players', 'vystup')]; a.add_argument('--nazev', default='Zápas'); a = a.parse_args()

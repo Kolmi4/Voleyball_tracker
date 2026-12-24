@@ -6,218 +6,7 @@
 <title>Zápas</title>
 <link rel="icon" href="data:,">
 <style>
-/* Barvy jsou z haly: písek, červené lajny, žlutá páska sítě, tmavě modrá stěna. Barevný je jen kurt a síť, zbytek je neutrální. */
-:root{
-  --plocha:#fafbfb; --zvednute:#eef1f2; --text:#15232d; --text2:#4b5962; --text3:#69757d; --linka:rgba(21,35,45,.12);
-  --sit:#f0ac14; --lajna:#c93440; --pisek:#dcc598; --stopa:#6b4a1f; --stopa-hrana:rgba(255,246,222,.75);
-  --na-pisku:#2a2010; --na-pisku2:#57482c; --mic:#12384a; --mic-text:#fff; --tlacitko:rgba(42,32,16,.1); --obrys:#fff6de;
-  --A1:#0f4c92; --A2:#41a6ee; --B1:#8f1322; --B2:#f4606a; --na-h:#fff; --na-svetle:#1b1206;      /* tým A modře, tým B červeně jako listy počitadla, první z dvojice tmavší */
-  --list:#17506b; --list-cislo:#fff; --list-pod:#0f3a4f; --list-pod2:#0b2c3c; --krouzek:#8d959a;
-  --m:calc(max(100svh, 600px) / 22); --krivka:cubic-bezier(.22,1,.36,1);
-}
-[data-tema=tmavy]{
-  --plocha:#141516; --zvednute:#242628; --text:#ececec; --text2:#a6aaad; --text3:#888e92; --linka:rgba(236,236,236,.12);
-  --sit:#f0b02a; --mic:#f7eedd;
-  color-scheme:dark;
-}
-/* písek je i v tmavém vzhledu světlý, takže na něm platí tmavé barvy */
-[data-tema=tmavy] .kurt{
-  --pisek:#b3966a; --lajna:#c42f3b; --stopa:#4d3413; --stopa-hrana:rgba(255,244,216,.55); --na-pisku:#1f170a; --na-pisku2:#3d2f17;
-  --mic:#12384a; --tlacitko:rgba(31,23,10,.13);
-}
-*{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth}
-body{font:400 15px/22px Bahnschrift,"DIN Alternate","Barlow",system-ui,sans-serif;background:var(--plocha);color:var(--text)}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
-a{color:inherit;text-decoration:none}
-:focus-visible{outline:2px solid var(--sit);outline-offset:2px;border-radius:6px}
-h1,h2,h3{font-weight:500}
-.stranka{display:grid;grid-template-columns:minmax(0,1fr) calc(12 * var(--m))}
-
-/* první obrazovka: síť je přesně v půlce výšky a pokračuje do kurtu */
-.uvod{position:relative;height:100svh;min-height:600px;display:grid;grid-template:1fr 1fr / auto minmax(0,1fr);column-gap:40px;padding-left:40px}
-.hlava{position:absolute;inset:0 0 auto 0;height:64px;padding:0 32px 0 40px;display:flex;align-items:center;gap:24px;color:var(--text2)}
-.hlava h1{font-size:15px;color:var(--text);margin-right:auto}
-.dolu{position:absolute;left:40px;bottom:20px;height:40px;display:flex;align-items:center;gap:8px;color:var(--text2)}
-.hlava a{display:flex;align-items:center;gap:4px;height:32px;margin-left:-6px}
-.hlava a,.hlava button,.dolu{transition:color .15s var(--krivka)}
-.hlava a:hover,.hlava button:hover,.dolu:hover{color:var(--text)}
-.hlava button{height:32px;padding:0 12px;border-radius:8px;background:var(--zvednute)}
-.hlava #cela{width:32px;padding:0;display:grid;place-items:center}
-:fullscreen{scrollbar-width:none}
-.hlaska{position:absolute;right:32px;top:56px;z-index:4;padding:8px 12px;border-radius:10px;background:var(--zvednute);color:var(--text);font-size:14px;line-height:20px}
-.cislo{font-size:36svh;position:relative;width:calc(.35em + .235em*var(--cifer));height:.94em;perspective:4em;perspective-origin:50% 0;z-index:2}      /* listy počitadla visí na dvou kroužcích */
-.cislo.a{align-self:end;margin-bottom:calc(4svh + 4px)}
-.cislo.b{align-self:start;margin-top:calc(4svh + 4px);--list:#b5303b;--list-pod:#8a222b;--list-pod2:#6b1a21}
-.list{position:absolute;inset:0;display:grid;place-items:center;border-radius:.03em;background:var(--list);color:var(--list-cislo);line-height:1;font-stretch:75%;font-weight:600;letter-spacing:-.02em;transform-origin:50% 0;backface-visibility:hidden}
-.list b{font-weight:inherit;position:relative;top:.06em;left:-.01em}
-.list::before,.list::after{content:"";position:absolute;top:.03em;left:20%;width:.03em;height:.03em;margin-left:-.015em;border-radius:50%;background:var(--plocha)}      /* dírky */
-.list::after{left:80%}
-.cislo>i{position:absolute;left:20%;top:-.05em;width:.045em;height:.11em;margin-left:-.0225em;border:max(2px,.008em) solid var(--krouzek);border-radius:50%;z-index:3}
-.cislo>i+i{left:80%}
-.cislo::before{content:"";position:absolute;inset:.02em .006em -.022em;border-radius:.03em;background:linear-gradient(var(--list-pod),var(--list-pod)) 0 100%/100% .012em no-repeat,var(--list-pod2)}      /* další listy pod ním */
-.pul{display:grid;grid-template-columns:312px auto;justify-content:start;align-content:start;column-gap:32px;padding-right:24px;white-space:nowrap}
-.dve{display:flex;flex-wrap:wrap;align-content:start;gap:16px 24px}.dve dl{width:136px}
-.pul.a{padding-top:calc(13svh - 6px)}
-.pul.b{padding-top:104px}
-.pul h2,.pul dt{font-size:16px;line-height:24px;color:var(--text2);font-weight:400}
-.pul h2{color:var(--text);font-weight:500}
-.zisk{margin-top:4px}
-.zisk th,.zisk td{height:clamp(40px,5.4svh,56px);padding:0;text-align:left}
-.zisk tr:last-child>*{border-bottom:0}
-.zisk{table-layout:fixed}
-.zisk th{width:140px;padding-right:8px;color:var(--text);white-space:normal;line-height:20px}
-.zisk button{display:flex;align-items:center;gap:10px;min-height:36px;margin-left:-8px;padding:0 10px 0 8px;border-radius:8px;transition:background-color .15s var(--krivka)}.zisk button:hover,.zisk button[aria-pressed=true]{background:var(--zvednute)}
-.zisk th span:not(:has(svg)){padding-left:26px}
-.zisk td{color:var(--text2)}
-.zisk td:nth-child(2){width:48px;font-size:24px;font-weight:500;color:var(--text)}
-.zisk td.nula{color:var(--text3)}
-.pul dd{color:var(--text2)}
-.pul dd.velke{font-size:36px;line-height:48px;font-weight:500;color:var(--text)}
-.velke small{font-size:18px;font-weight:400;line-height:1}
-@media (max-height:700px){.popis p+p{white-space:nowrap}.kurt .popis p{line-height:17px}.popis .klic{gap:0 8px;font-size:13px}.popis .klic span{gap:4px}.klic svg{width:14px;height:14px}.kurt .spodek{left:16px;right:12px}.kurt .rezim button{padding:6px 9px}}
-@media (max-height:800px){.pul dd.velke{font-size:28px;line-height:32px}.dve{row-gap:12px}}      /* pod sebou se vejdou nad síť i v nízkém okně */
-.kurtik{width:16px;height:32px;flex:none;overflow:visible}
-
-.sit{position:absolute;left:0;right:0;top:50%;height:160px;margin-top:-80px;padding-right:16px;display:grid;grid-template-columns:104px minmax(0,1fr);pointer-events:none}
-.pro{display:grid;grid-template-rows:auto 1fr 1fr auto;padding-left:16px;font-size:14px;line-height:20px;color:var(--text2);white-space:nowrap}
-.pro span:nth-of-type(1){align-self:end;padding-bottom:16px}.pro span:nth-of-type(2){padding-top:16px}
-.pro button{height:24px;display:flex;align-items:center;gap:2px;font-size:13px;pointer-events:auto;transition:color .15s var(--krivka)}
-.pro button:hover{color:var(--text)}.pro button:disabled{visibility:hidden}
-.pro svg{width:14px;height:14px;margin-left:-4px}.pro button:last-child svg{margin:0}
-/* okno na posledních osm výměn, starší jsou vlevo mimo; když se osm nevejde, je jich míň, ale vždy celé */
-.pas{pointer-events:auto;display:grid;grid-auto-flow:column;grid-auto-columns:calc(100%/var(--n));overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
-.sit::before{content:"";position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:var(--sit);z-index:1}
-.sit::after{content:"";position:absolute;left:0;top:50%;width:10px;height:28px;margin-top:-14px;border-radius:4px;background:var(--mic);z-index:1}
-.bod{min-width:0;scroll-snap-align:start;outline-offset:-2px;display:grid;grid-template-rows:1fr 1fr;border-radius:10px;transition:background-color .15s var(--krivka)}
-.bod:hover{background:color-mix(in srgb,var(--zvednute) 50%,transparent)}
-.bod[aria-pressed=true]{background:var(--zvednute)}
-.bod span{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;line-height:16px;color:var(--text2);white-space:nowrap}
-.bod .a{justify-content:flex-end;padding-bottom:16px}
-.bod .b{grid-row:2;padding-top:16px}
-.bod b{font-size:22px;line-height:24px;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
-
-/* oprava skóre: bod se přehodí na druhou stranu sítě, +1 a -1 mění listy počitadla */
-.opravuje .bod button{min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;line-height:16px;color:var(--text2);white-space:nowrap;border-radius:10px}
-.opravuje .bod .a{justify-content:flex-end;padding-bottom:16px}.opravuje .bod .b{grid-row:2;padding-top:16px}
-.opravuje .bod em{font-style:normal;color:color-mix(in srgb,var(--sit) var(--sytost,100%),#000)}[data-tema=svetly] .opravuje{--sytost:58%}
-.opravuje .bod i{display:grid;place-items:center;width:min(44px,72%);height:32px;border:1.5px dashed var(--text3);border-radius:8px;font-style:normal;font-size:18px;color:var(--text3);transition:background-color .15s var(--krivka),color .15s var(--krivka)}
-.opravuje .bod button:hover i{border-style:solid;border-color:transparent;background:var(--list);color:var(--list-cislo)}.opravuje .bod .b{--list:#b5303b}
-.opravuje .pul p{white-space:normal;max-width:38ch;color:var(--text2)}
-.krat{display:flex;gap:8px;margin-top:12px}.krat button{width:72px;height:52px;border-radius:10px;background:var(--zvednute);font-size:24px;font-weight:500;text-align:center;transition:background-color .15s var(--krivka)}.krat button:hover{background:color-mix(in srgb,var(--zvednute) 80%,var(--text))}.krat button:disabled{opacity:.4;cursor:default;background:var(--zvednute)}
-
-/* jména: hráči jsou rozmístění jako na kurtu vedle, mezi týmy je síť */
-#jmena{position:absolute;inset:0;z-index:4;background:var(--plocha);display:grid;grid-template:1fr 1fr / 1fr 1fr;column-gap:32px;padding:0 32px 0 40px;--foto:calc(50svh - 104px)}
-#jmena::before{content:"";position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:var(--sit)}
-#jmena .hlava{z-index:1}
-.hrac{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-content:end;padding-bottom:28px}.hrac.b{align-content:start;padding:28px 0 0}
-.hrac img{height:max(var(--foto),196px);aspect-ratio:5/8;border-radius:12px;background:var(--zvednute);object-fit:cover}
-.hrac div{align-self:center;min-width:0}
-.hrac label{display:flex;align-items:center;gap:10px;font-size:16px;line-height:24px;color:var(--text2)}
-.hrac input{display:block;width:100%;max-width:240px;height:48px;margin:8px 0 12px;padding:0 14px;font:inherit;font-size:20px;color:var(--text);background:var(--zvednute);border:1.5px solid transparent;border-radius:10px}
-.hrac input::placeholder{color:var(--text3)}.hrac input:focus{outline:0;border-color:var(--sit)}
-.hrac button{color:var(--text2);height:32px;transition:color .15s var(--krivka)}.hrac button:hover{color:var(--text)}
-.hlava .hlavni{background:var(--text);color:var(--plocha);font-weight:500}.hlava .hlavni:hover{color:var(--plocha)}
-
-/* video výměny přes všechno vlevo, kurt s nakreslenou výměnou zůstane vedle */
-#video{position:fixed;inset:0 calc(12*var(--m)) 0 0;z-index:5;background:var(--plocha);display:grid;grid-template-rows:64px minmax(0,1fr) 72px}
-#video .hlava{position:static;grid-row:1}
-#video video{grid-row:2;width:100%;height:100%;object-fit:contain;cursor:pointer}
-.ovladani{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:16px;padding:0 32px 0 40px;color:var(--text2);font-variant-numeric:tabular-nums}
-.ovladani button{height:40px;border-radius:10px;background:var(--zvednute);color:var(--text);display:grid;place-items:center}
-.ovladani input{width:100%;height:24px;accent-color:var(--sit);cursor:pointer}
-
-/* kurt shora */
-.kurt{container-type:inline-size;position:sticky;top:0;height:100svh;min-height:600px;overflow:hidden;background:var(--pisek);color:var(--na-pisku)}
-.kurt svg.hriste{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.pisek{position:absolute;background:var(--pisek) center/cover;background-blend-mode:hard-light}
-#out{inset:0}
-.vyrez{position:absolute;inset:0;margin:auto;aspect-ratio:12/22}      /* přesně to, co ukazuje kresba: 2 m okolo a 3 m za kurtem */
-#hriste{inset:calc(2.7/22*100%) calc(1.7/12*100%);-webkit-mask:linear-gradient(90deg,#0000,#000 4%,#000 96%,#0000),linear-gradient(#0000,#000 2%,#000 98%,#0000);-webkit-mask-composite:source-in;mask-composite:intersect}
-#rozslap{inset:0;-webkit-mask-size:100% 100%;mask-size:100% 100%}
-.popis{position:absolute;inset:20px 20px auto 24px;display:flex;gap:16px;align-items:flex-start}
-.popis>div{flex:1;min-width:0}
-.popis h2{font-size:18px;line-height:24px}
-.popis p{font-size:14px;line-height:20px;color:var(--na-pisku2)}
-.popis>button{width:36px;height:36px;border-radius:8px;background:var(--tlacitko);display:grid;place-items:center;transition:opacity .15s var(--krivka)}
-.popis>button:disabled{opacity:.4;cursor:default}
-.spodek{position:absolute;inset:auto 20px 20px 24px;display:flex;justify-content:space-between;gap:8px}
-.spodek>button{display:flex;align-items:center;gap:6px;height:40px;padding:0 14px 0 10px;border-radius:12px;background:var(--tlacitko);font-size:14px;white-space:nowrap;transition:background-color .15s var(--krivka),color .15s var(--krivka)}.spodek>button:hover{background:var(--mic);color:var(--mic-text)}
-.spodek i{font-style:normal}
-@container (max-width:510px){.kurt .rezim button{padding:6px 10px}}
-@container (max-width:486px){.spodek i{display:none}}
-@container (max-width:460px){.spodek>button{padding:0 11px}.spodek>button span{display:none}}
-@container (max-width:360px){.kurt .rezim button{padding:6px;font-size:13px}.spodek>button{padding:0 9px}}
-.rezim{display:flex;gap:2px;width:fit-content;padding:4px;border-radius:12px;background:var(--tlacitko);font-size:14px;line-height:20px}
-.rezim button{padding:6px 12px;border-radius:8px;transition:background-color .15s var(--krivka)}
-.rezim button[aria-pressed=true]{background:var(--mic);color:var(--mic-text)}
-.popis .klic{display:flex;flex-wrap:wrap;gap:0 14px;color:var(--na-pisku)}.klic span{display:flex;align-items:center;gap:6px;white-space:nowrap}.klic svg{width:16px;height:16px;flex:none}.klic b{font-weight:600}.klic b:not(:first-child){margin-left:6px}
-/* značka na kurtu patří výměně: najetí ji popíše, kliknutí otevře */
-.znacka{cursor:pointer}.znacka .cil{fill:transparent}.znacka:hover .cil{fill:rgba(255,250,236,.85)}
-.znacka{transition:opacity .15s var(--krivka)}.znacka:not([data-v]){cursor:default}.leti :is(.znacka:not(:hover),.draha){opacity:.3}
-.let{pointer-events:none}.let path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.znacka text,.let text{fill:var(--pismo,#fff)}
-.bublina{position:absolute;z-index:1;padding:8px 12px;border-radius:10px;background:var(--mic);color:var(--mic-text);font-size:14px;line-height:20px;white-space:nowrap;pointer-events:none}.bublina small{display:block;font-size:13px;opacity:.8}
-.kurt text{font-size:.36px;font-weight:600;text-anchor:middle;dominant-baseline:central}
-.kurt .jmeno{stroke:var(--pisek);stroke-width:.14px;paint-order:stroke;font-size:.42px}
-.slapota{animation:krok .3s var(--krivka) backwards}
-@keyframes krok{from{opacity:0}}
-.teplo image{transition:opacity .2s var(--krivka)}
-
-/* podrobnosti */
-.dal{padding:0 32px 96px 40px;max-width:1040px}
-.dal section{padding-top:64px}.dal #tymy{padding-top:16px}
-.dal h2{font-size:28px;line-height:36px;margin-bottom:20px}
-.dal p{color:var(--text2);max-width:64ch;margin-top:16px}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th{font-weight:400}
-td,th{height:36px;padding:0 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--linka)}
-td:first-child,th:first-child{text-align:left;padding-left:0}
-td:last-child,th:last-child{padding-right:0}
-thead th{color:var(--text2);height:48px}
-tbody th{color:var(--text2)}
-/* hlava zůstává nahoře, dokud je tabulka vidět; obal tabulky proto nesmí mít overflow */
-.hraci thead th,.vymeny thead th{position:sticky;top:0;z-index:1;background:var(--plocha);border-bottom:0;box-shadow:inset 0 -1px var(--linka)}
-.vymeny tr{scroll-margin-top:56px}
-td.nic{color:var(--text3);opacity:.6}
-.hraci td,.hraci thead th:not(:first-child){width:17%}
-.hraci tr.nad th{height:52px;vertical-align:bottom;padding-bottom:8px;color:var(--text);font-weight:500;font-size:16px}
-.hraci tr.nad.pod th{height:40px;padding-left:16px;font-size:15px}
-.hraci tr.odsad th{padding-left:16px}
-.hraci thead th{padding-right:4px}.hraci thead th:last-child{padding-right:0}.hraci td:last-child{padding-right:8px}
-.hraci thead button{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 8px;border-radius:8px;color:var(--text);font-weight:500;font-size:16px;transition:background-color .15s var(--krivka)}
-.hraci thead button:hover,.hraci thead button[aria-pressed=true]{background:var(--zvednute)}
-.tymy td,.tymy thead th:not(:first-child){width:28%}
-.tymy td small{color:var(--text3);font-size:14px;margin-left:8px}
-.vymeny td{text-align:left;padding-left:0}
-.vymeny th{text-align:left;padding-left:0}
-.vymeny td.c,.vymeny th.c{text-align:right;padding-right:32px}
-.vymeny tbody tr{cursor:pointer;transition:background-color .15s var(--krivka)}
-.vymeny tbody tr:hover,.vymeny tbody tr[aria-current=true]{background:var(--zvednute)}
-.vymeny td:first-child,.vymeny th:first-child{padding-left:12px}
-.vymeny td:last-child,.vymeny th:last-child{padding-right:12px;text-align:right}
-.vymeny td:last-child{font-weight:500}
-
-@media (max-width:1240px),(max-aspect-ratio:3/2){
-  .stranka{grid-template-columns:minmax(0,1fr)}.stranka>div{display:contents}.kurt{order:1}.dal{order:2}
-  .uvod{height:auto;min-height:0;grid-template:auto auto auto / auto minmax(0,1fr);padding:72px 16px 32px;column-gap:20px}
-  .hlava{padding:0 16px}.dolu{display:none}
-  .cislo{font-size:150px}.cislo.a,.cislo.b{margin:0;align-self:center}
-  .pul,.pul.a,.pul.b{padding:0;gap:12px;grid-template-columns:minmax(0,1fr)}
-  .zisk th{width:136px}.zisk td:nth-child(2){width:40px}
-  .pul dl{display:flex;gap:8px;align-items:baseline}.pul dd.velke{font-size:20px;line-height:24px}.velke small{font-size:inherit}.dve{flex-direction:column;gap:4px}.dve dl{width:auto}.zisk{max-width:440px}
-  .sit{grid-template-columns:80px minmax(0,1fr);padding:0}.pro{padding-left:0;font-size:12px;line-height:16px}.pro button{font-size:12px}
-  .sit{position:relative;grid-row:2;grid-column:1/-1;top:auto;margin:16px 0}
-  .bod span{font-size:11px}
-  .kurt{position:relative;height:min(183vw,100svh)}
-  .dal{padding:0 16px 64px;width:100%}
-  .vymeny td.c,.vymeny th.c{padding-right:16px}
-  #video{inset:0}#video .hlava,.ovladani{padding:0 16px}
-}
-@media (max-width:760px){#vymeny .posun{overflow-x:auto}.hraci th{white-space:normal;line-height:18px}.hraci td,.hraci th{padding:0 4px}.hraci thead button{gap:4px;padding:0 4px}}
-@media (max-width:520px){.cislo{font-size:112px}.uvod{column-gap:16px}.zisk th{width:124px}.zisk td:nth-child(2){width:32px}.zisk td{white-space:normal;line-height:18px;font-size:14px}.dve{gap:8px}.dve dl{flex-wrap:wrap;gap:0 8px}.hlava button{white-space:nowrap}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
-</style>
+/*STYL*/</style>
 </head>
 <body>
 <div class="stranka">
@@ -234,13 +23,9 @@ td.nic{color:var(--text3);opacity:.6}
 </div>
 <script>
 const D = /*DATA*/null
-const $ = q => document.querySelector(q), ID = ['A1', 'A2', 'B1', 'B2'], J = D.jmena, V = D.vymeny
-const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`)
-const cislo = (x, d = 0) => x.toFixed(d).replace('.', ',')
+/*SPOLECNE*/
+const ID = ['A1', 'A2', 'B1', 'B2'], J = D.jmena, V = D.vymeny
 const cas = t => `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) % 60).padStart(2, '0')}`
-const tvar = (n, j, d, p) => `${n} ${n === 1 ? j : n > 1 && n < 5 ? d : p}`
-const zeZ = (a, b) => `${a} ${[2, 3, 4, 6, 7, 14, 16, 17].includes(b) || b > 29 && b < 50 || b > 59 && b < 80 || b > 99 ? 'ze' : 'z'} ${b}`
-const podil = (a, b) => b ? `${Math.round(100 * a / b)} %` : '–'
 const body = h => h.esa + h.utok_body, chyby = h => h.podani_chyby + h.prijem_chyby + h.utok_chyby + h.jine_chyby
 const zdroj = r => r.rucne ? r.rucne : r.zdroj ? { utok: 'útok', eso: 'eso', chyba: 'chyba' }[r.zdroj] + (r.autor ? ' ' + esc(J[r.autor]) : '') : 'neurčeno'
 const podrobne = r => zdroj(r) + (r.chyba ? `, ${esc(r.chyba)}` : '') + (r.rychlost ? ` · ${cislo(r.rychlost)} km/h` : '')
@@ -248,8 +33,6 @@ const podrobne = r => zdroj(r) + (r.chyba ? `, ${esc(r.chyba)}` : '') + (r.rychl
 // podpis: malý kurt s místem, kde hráč většinou stál
 const kurtik = k => `<svg class="kurtik" viewBox="-.5 -.5 9 17" aria-hidden="true"><rect width="8" height="16" fill="none" stroke="currentColor" stroke-width=".8" opacity=".5"/><path d="M-.5 8h9" stroke="var(--sit)" stroke-width="1.4"/>${D.stred[k] ? `<circle cx="${D.stred[k][0]}" cy="${D.stred[k][1]}" r="2.700" fill="var(--${k})" stroke="var(--obrys)" stroke-width=".9"/>` : ''}</svg>`
 
-const ikona = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`
-const vedle = () => getComputedStyle($('.kurt')).position === 'sticky'      // kurt je vedle textu, ne pod ním
 let vybrana = V.length - 1, rezim = 'vymena', hrac = null
 
 // ve kterých výměnách tým bodoval n-krát po sobě, neurčené výměny sérii nepřeruší
@@ -265,7 +48,6 @@ function kdy(t, n) {
 }
 
 // stav po vybrané výměně: listy počitadla se překlopí a tabulka bodů jde s nimi, takže její řádky vždy dají velké číslo
-const list = n => { const e = document.createElement('div'); e.className = 'list'; e.innerHTML = `<b>${n}</b>`; return e }
 function stav(i) {
   const cele = i === V.length - 1 && !V.some(r => r.rucne), S = cele ? D.skore : V[i].skore, B = Object.fromEntries(ID.map(k => [k, cele ? { utok: D.hraci[k].utok_body, eso: D.hraci[k].esa } : { utok: 0, eso: 0 }])), C = cele ? D.tymy.map(t => t.chyba) : [0, 0]
   const R = [0, 0]; if (!cele) for (const r of V.slice(0, i + 1)) if (r.vitez !== null) r.rucne ? R[r.vitez]++ : r.zdroj === 'chyba' ? C[r.vitez]++ : B[r.autor][r.zdroj]++
@@ -330,30 +112,6 @@ function uvod() {
   umisti(); onresize = () => { umisti(); sirkaPasu() }
 }
 
-// pás výměn: kolečko nahoru jde na starší, dolů na novější; na nejnovější už kolečko dolů roluje stránku
-let cil = 0, prvni = null      // kam pás jede; první viditelná výměna, null = pás je na konci
-const klid = matchMedia('(prefers-reduced-motion:reduce)').matches
-const maxPas = () => $('.pas').scrollWidth - $('.pas').clientWidth
-function posun(x, hned) { cil = Math.max(0, Math.min(maxPas(), x)); $('.pas').scrollTo({ left: cil, behavior: hned || klid ? 'auto' : 'smooth' }) }
-function okraje() {
-  const p = $('.pas'), w = p.scrollWidth / V.length, s = Math.round(p.scrollLeft / w), n = Math.round((maxPas() - p.scrollLeft) / w), [a, b] = document.querySelectorAll('[data-pas]')
-  a.disabled = !s; b.disabled = !n; prvni = n ? s : null
-  a.innerHTML = ikona('m15 18-6-6 6-6') + tvar(s, 'starší', 'starší', 'starších'); b.innerHTML = tvar(n, 'novější', 'novější', 'novějších') + ikona('m9 18 6-6-6-6')
-}
-let sirkaPasu = () => {}
-function pas() {
-  const p = $('.pas')
-  p.addEventListener('wheel', e => {
-    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
-    if (e.ctrlKey || d < 0 && cil <= 0 || d > 0 && cil >= maxPas() - 1) return
-    e.preventDefault(); posun(cil + d * (e.deltaMode ? 32 : 1))
-  }, { passive: false })
-  p.addEventListener('scroll', okraje); p.addEventListener('scrollend', () => cil = p.scrollLeft)
-  // nejdelší popisek určí, kolik výměn se vejde vedle sebe
-  const R = document.createRange(), popisek = Math.max(62, ...[...p.querySelectorAll('span,.bod button')].map(s => { R.selectNodeContents(s); return R.getBoundingClientRect().width + 10 }))
-  sirkaPasu = () => { p.style.setProperty('--n', Math.max(1, Math.min(V.length, 8, Math.floor(p.clientWidth / popisek)))); posun(prvni === null ? maxPas() : prvni * p.scrollWidth / V.length, true); okraje() }
-  sirkaPasu()
-}
 function ukazVybranou() {
   const p = $('.pas'), b = p.children[vybrana], x = b.offsetLeft - p.offsetLeft, w = b.offsetWidth
   if (x < cil) posun(x - w); else if (x + w > cil + p.clientWidth + 1) posun(x + 2 * w - p.clientWidth)
@@ -422,11 +180,7 @@ addEventListener('keydown', e => {
 // oprava skóre: mění se jen pracovní kopie výměn, zrušení vrátí původní; r.puvodni je, co o výměně říká výpočet
 const kopie = () => { V.forEach(r => r.puvodni ??= { vitez: r.vitez, zdroj: r.zdroj, autor: r.autor, chyba: r.chyba, rychlost: r.rychlost, hodnoceni: r.hodnoceni }); return { V: V.map(r => ({ ...r })), skore: D.skore } }
 function prepocitej(i) {
-  let s = [0, 0]; const sety = [0, 0]      // jen náhled, po uložení platí skóre ze serveru
-  for (const r of V) {
-    const t = r.vitez; if (t !== null) s[t]++; r.skore = [...s]
-    if (t !== null && s[t] >= (sety[0] && sety[1] ? 15 : 21) && s[t] - s[1 - t] > 1) { sety[t]++; s = [0, 0] }
-  }
+  const s = [0, 0]; for (const r of V) { if (r.vitez !== null) s[r.vitez]++; r.skore = [...s] }
   D.skore = s; vybrana = Math.max(0, Math.min(V.length - 1, i)); rezim = 'vymena'; $('.pas').innerHTML = sloupce(); sirkaPasu(); kurt(); ukazVybranou()
   const jine = V.some(r => r.rucne); $('#rozdil').textContent = `Výpočet ${D.vypocet.join(':')}` + (jine ? `, po opravě ${s.join(':')}` : '')
   $('[data-oprava=vratit]').hidden = !jine; document.querySelectorAll('[data-skore="-1"]').forEach((b, t) => b.disabled = !V[vybrana].skore[t])
@@ -456,7 +210,6 @@ function skoreO(t, o) {
   const prazdne = Object.fromEntries(ID.map(k => [k, []]))
   V.splice(vybrana + 1, 0, { ...V[vybrana], pridany: true, rucne: 'přidáno', vitez: t, zdroj: null, autor: null, chyba: null, rychlost: null, podani: null, delka: 0, prelety: 0, doteky: [], hodnoceni: [], kdo: [], dopad: null, stopy: prazdne, slapano: '' }); prepocitej(vybrana + 1)
 }
-const bunka = v => `<td${v === 0 || v === '–' ? ' class="nic"' : ''}>${v}</td>`
 
 const SLAPOTA = '<symbol id="noha" viewBox="-5 -10 10 20" overflow="visible"><path d="M-2.6-3.2C-3-6 .2-6.8 2.2-5.6 4-4.4 3.2-1.6 2.4 1c-.7 2.4.2 4.2-.2 6C1.800 8.800-1.800 8.800-2.200 6.800-2.600 4.600-1.900 1.600-2.600-3.200Z"/><circle cx="-2.200" cy="-7.600" r="1.350"/><circle cx=".2" cy="-8.400" r=".95"/><circle cx="2" cy="-8" r=".85"/><circle cx="3.400" cy="-7" r=".75"/><circle cx="4.300" cy="-5.700" r=".65"/></symbol>'
 const velke = t => t[0].toUpperCase() + t.slice(1)
@@ -511,11 +264,7 @@ function kurt() {
   document.querySelectorAll('[data-h]').forEach(b => b.setAttribute('aria-pressed', sHracem && b.dataset.h === hrac))
 }
 
-for (const k in D.pisky) $('#' + k).style.backgroundImage = `url(${D.pisky[k]})`
-uvod(); pas(); tabulky(); kurt(); document.title = titulek()
-let ulozeno; try { ulozeno = localStorage.tema } catch {}      // obě stránky mají stejný vzhled, v otevřeném souboru úložiště být nemusí
-const tema = t => { try { localStorage.tema = t } catch {} document.documentElement.dataset.tema = t; $('#tema').textContent = t === 'tmavy' ? 'Světlý vzhled' : 'Tmavý vzhled' }
-tema(ulozeno === 'svetly' ? 'svetly' : 'tmavy')
+uvod(); pas(); tabulky(); kurt(); document.title = titulek(); tema(vzhled)
 function klik(e) {
   const b = e.target.closest('[data-v],[data-krok],[data-r],[data-h],[data-pas],[data-jmena],[data-oprava],[data-skore],[data-bod],[data-video],#tema,#cela'); if (!b) return
   const d = b.dataset
@@ -525,7 +274,7 @@ function klik(e) {
   if ('jmena' in d) return jmena()
   if ('video' in d) return prehraj()
   if (b.id === 'cela') return cela()
-  if (b.id) return tema(document.documentElement.dataset.tema === 'tmavy' ? 'svetly' : 'tmavy')
+  if (b.id) return prepniVzhled()
   if (d.pas) return posun(cil + d.pas * $('.pas').clientWidth)
   if (d.v) { vybrana = +d.v; rezim = 'vymena' } else if (d.krok) vybrana += +d.krok; else if (d.r) { rezim = d.r; if (d.r === 'postaveni') hrac = null } else { hrac = hrac === d.h && ['postaveni', 'doteky'].includes(rezim) ? null : d.h; if (rezim !== 'doteky') rezim = 'postaveni' }
   const znovu = b.closest('#kresba,.zisk') && ['krok', 'r', 'h'].find(q => q in d)      // tlačítka na kurtu se kreslí znovu, výběr na nich zůstane
@@ -551,38 +300,6 @@ $('#kresba').addEventListener('mouseover', e => {
 })
 $('#kresba').addEventListener('mouseleave', uklid)
 addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-v]')) klik(e) })
-// stránka jezdí po částech: z první obrazovky kousek kolečkem a sjede přesně na začátek statistik, zpátky stejně; delší část se uvnitř roluje normálně
-let jede = 0, dojel = 0, minule = 0
-function sjed(y) {
-  const z = scrollY, od = performance.now(), T = klid ? 1 : Math.min(600, 200 + Math.abs(y - z))
-  const krok = t => {
-    const p = Math.max(0, Math.min(1, (t - od) / T))
-    scrollTo({ top: z + (y - z) * (p < .5 ? 2 * p * p : 1 - 2 * (1 - p) ** 2), behavior: 'instant' })
-    if (p < 1) jede = requestAnimationFrame(krok); else { jede = 0; dojel = performance.now() }
-  }
-  jede = requestAnimationFrame(krok)
-}
-function poCastech(d) {      // true = pohyb převzala jízda
-  const y = scrollY, C = (vedle() ? ['#uvod', '.dal'] : ['#uvod', '.kurt', '.dal']).map(q => Math.round($(q).getBoundingClientRect().top + y))
-  const K = C.map((c, i) => i + 1 < C.length ? Math.max(c, C[i + 1] - innerHeight) : Infinity)      // kam až se část roluje normálně
-  const i = C.findLastIndex(c => c <= y + 1)
-  if (d > 0) { if (y + d <= K[i]) return false; sjed(y < K[i] - 1 ? K[i] : C[i + 1]) }
-  else if (y > K[i] + 1) sjed(K[i])
-  else { if (y + d >= C[i] || !i && y <= 1) return false; sjed(y > C[i] + 1 ? C[i] : K[i - 1]) }
-  return true
-}
-addEventListener('wheel', e => {      // dojezd kolečka po jízdě se zahodí, aby stránka neujela dál
-  if (e.ctrlKey) return
-  const proud = e.timeStamp - minule < 120; minule = e.timeStamp
-  if (jede || proud && performance.now() - dojel < 400) { e.preventDefault(); e.stopPropagation() }
-}, { passive: false, capture: true })
-addEventListener('wheel', e => {
-  if (!e.defaultPrevented && !e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX) && poCastech(e.deltaY * (e.deltaMode ? 32 : 1))) e.preventDefault()
-}, { passive: false })
-addEventListener('keydown', e => {
-  const d = { ArrowDown: 40, ArrowUp: -40, PageDown: .9 * innerHeight, PageUp: -.9 * innerHeight }[e.key]
-  if (d && !e.target.matches('input') && !e.ctrlKey && !e.altKey && !e.metaKey && (jede || poCastech(d))) e.preventDefault()
-})
 // kurt vedle textu ukazuje to, co se zrovna čte: u týmů a hráčů postavení, jinak výměnu; dopady a doteky si vybral člověk, ty zůstanou
 const o = new IntersectionObserver(E => E.forEach(e => { if (!e.isIntersecting || !vedle() || ['dopady', 'doteky'].includes(rezim) || $('#jmena') || $('#video') || vypocet) return; const n = ['tymy', 'hraci'].includes(e.target.id) ? 'postaveni' : 'vymena'; if (n !== rezim) { rezim = n; hrac = null; kurt() } }), { rootMargin: '-50% 0px -50% 0px' })
 document.querySelectorAll('#uvod,#tymy,#hraci,#vymeny').forEach(x => o.observe(x))

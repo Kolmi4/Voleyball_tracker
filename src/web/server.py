@@ -1,8 +1,9 @@
-"""Stránka počítadla pro tenhle počítač, s --wifi i pro ostatní zařízení v domácí síti: seznam zápasů a stránka každého z nich. Skládá je z hotových výsledků out/nove/<zápas>/ a videí data/raw/. Zapisuje jen jména hráčů a opravy skóre do out/nove/<zápas>/jmena.json a opravy.json.
+"""Stránka počítadla pro tenhle počítač, s --wifi i pro ostatní zařízení v domácí síti: seznam zápasů, stránka každého z nich a hráči přes všechny zápasy. Skládá je z hotových výsledků out/nove/<zápas>/ a videí data/raw/. Zapisuje jen jména hráčů a opravy skóre do out/nove/<zápas>/jmena.json a opravy.json.
 Použití: server.py [--data složka projektu s out a data] [--port 8765] [--wifi]"""
 import argparse, cv2, functools, glob, ipaddress, json, numpy as np, os, pickle, re, socket, threading, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zapas import ID, TADY, data, pisky, polohy, vloz
+from hraci import drahy, hraci
 from opravy import opravene, zkontroluj
 from statistiky import FPS, rychlosti
 
@@ -72,6 +73,10 @@ def seznam(Z, chyby):
     radky = [dict(odkaz=f'/zapas/{n}', **{c: z[c] for c in ('nazev', 'cas', 'delka', 'skore', 'jmena', 'slapano', 'stred')}, body=[r['vitez'] for r in z['vymeny']], dopady=[r['dopad'] for r in z['vymeny'] if r['primo']]) for n, z in Z.items()]
     return vloz('zapasy.html', dict(zapasy=sorted(radky, key=lambda z: z['cas'] or '', reverse=True), chyby=chyby, pisky=pisky()))
 
+def lide(koren, Z, chyby):
+    S = soubory(koren); H, chybi = hraci(Z, {n: drahy(*S[n][:2], tuple(os.path.getmtime(x) for x in S[n][:2])) for n in Z})
+    return vloz('hraci.html', dict(hraci=H, chybi=chybi, chyby=chyby, pisky=pisky()))
+
 class Stranka(BaseHTTPRequestHandler):
     zamek = threading.Lock()                                               # stejný zápas se nepočítá dvakrát najednou
     def domaci(self):
@@ -113,9 +118,9 @@ class Stranka(BaseHTTPRequestHandler):
         c = self.path.split('?')[0].strip('/').split('/'); h = None
         if len(c) == 3 and c[0] == 'zapas' and c[2] == 'video': film = soubory(self.server.koren).get(c[1], (None,) * 3)[2]; return self.video(film) if film else self.send_error(404)
         with self.zamek:
-            if c == [''] or len(c) == 2 and c[0] == 'zapas':
+            if c in ([''], ['hraci']) or len(c) == 2 and c[0] == 'zapas':
                 Z, chyby = zapasy(self.server.koren); typ = 'text/html; charset=utf-8'
-                h = seznam(Z, chyby).encode() if c == [''] else vloz('zapas.html', Z[c[1]]).encode() if c[1] in Z else None
+                h = seznam(Z, chyby).encode() if c == [''] else lide(self.server.koren, Z, chyby).encode() if c == ['hraci'] else vloz('zapas.html', Z[c[1]]).encode() if c[1] in Z else None
             elif len(c) == 5 and c[0] == 'zapas' and c[2] == 'foto' and c[3] in ID and c[4].isdecimal():
                 _, p, film = soubory(self.server.koren).get(c[1], (None,) * 3); typ = 'image/jpeg'
                 F = fotky(p, film, c[3], os.path.getmtime(p)) if film else []; h = F[int(c[4]) % len(F)] if F else None

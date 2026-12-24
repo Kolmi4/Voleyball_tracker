@@ -27,9 +27,9 @@ a{color:inherit;text-decoration:none}
 h1,h2{font-weight:500}
 .stranka{display:grid;grid-template-columns:minmax(0,1fr) calc(12*var(--m))}
 .seznam{padding:0 32px 64px 24px}
-.hlava{height:96px;padding:0 0 0 16px;display:flex;align-items:center;gap:12px}
-.hlava h1{font-size:28px;line-height:36px;margin-right:auto}
-.tlacitko{height:40px;padding:0 16px;border-radius:10px;background:var(--zvednute);color:var(--text2);transition:color .15s var(--krivka),background-color .15s var(--krivka)}
+.hlava{height:96px;padding:0 0 0 16px;display:flex;align-items:center;gap:28px;font-size:28px;line-height:36px}
+.hlava h1{font-size:inherit}.hlava a{color:var(--text3);margin-right:auto;transition:color .15s var(--krivka)}.hlava a:hover{color:var(--text)}
+.tlacitko{font-size:15px;line-height:22px;height:40px;padding:0 16px;border-radius:10px;background:var(--zvednute);color:var(--text2);transition:color .15s var(--krivka),background-color .15s var(--krivka)}
 .tlacitko:hover{color:var(--text)}
 .hlavni{background:var(--text);color:var(--plocha);font-weight:500}.hlavni:hover{color:var(--plocha);background:color-mix(in srgb,var(--text) 88%,var(--plocha))}
 h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
@@ -75,7 +75,7 @@ h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
 <body>
 <div class="stranka">
   <main class="seznam">
-    <header class="hlava"><h1>Zápasy</h1><button class="tlacitko" id="tema"></button></header>
+    <header class="hlava"><h1>Zápasy</h1><a href="/hraci">Hráči</a><button class="tlacitko" id="tema"></button></header>
     <div id="seznam"></div>
   </main>
   <aside class="kurt" aria-label="Kurt shora"><div class="pisek" id="out"></div><div class="vyrez"><div class="pisek" id="hriste"></div><div class="pisek" id="rozslap"></div></div><div id="kresba"></div></aside>

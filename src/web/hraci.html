@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="cs" data-tema="tmavy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hráči</title>
+<link rel="icon" href="data:,">
+<style>
+/*STYL*/
+/* odtud jen to, co má stránka hráčů navíc nebo jinak. Hráč bývá v obou týmech, proto tu není modrá a červená: výhry mají výrazný list, prohry tlumený */
+.vyhry{--list:#24343e;--list-cislo:#fff;--list-pod:#15212a;--list-pod2:#0c151b}.prohry,.cislo.prohry{--list:#d5dbde;--list-cislo:#15232d;--list-pod:#b3bbc0;--list-pod2:#98a2a8}
+[data-tema=tmavy] .vyhry{--list:#ece3d0;--list-cislo:#1b1d1f;--list-pod:#b9ae96;--list-pod2:#8f866f}[data-tema=tmavy] :is(.prohry,.cislo.prohry){--list:#3a4044;--list-cislo:#ececec;--list-pod:#24282b;--list-pod2:#191c1e}
+[data-tema=svetly]{--sytost:58%}
+.nic{color:var(--text3)!important}
+.skryty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* seznam: hlavička je stejná jako na stránce zápasů */
+.seznam{padding:0 32px 64px 24px}
+.zalozky{height:96px;padding-left:16px;display:flex;align-items:center;gap:28px;font-size:28px;line-height:36px}.zalozky h1{font-size:inherit}
+.zalozky a{color:var(--text3);transition:color .15s var(--krivka)}.zalozky a:hover{color:var(--text)}
+.zalozky button{margin-left:auto;height:40px;padding:0 16px;border-radius:10px;background:var(--zvednute);color:var(--text2);font-size:15px;line-height:22px;transition:color .15s var(--krivka)}.zalozky button:hover{color:var(--text)}
+.mrizka{display:grid;grid-template-columns:52px minmax(72px,132px) minmax(168px,1fr) repeat(6,minmax(66px,112px));column-gap:clamp(10px,1.05vw,20px);align-items:center;padding:0 16px}
+.zahlavi{height:44px;color:var(--text2);font-size:clamp(13px,1vw,14px);line-height:18px;text-wrap:balance}
+.zahlavi button{justify-self:end;display:flex;align-items:center;gap:4px;min-height:40px;text-align:right;transition:color .15s var(--krivka)}.zahlavi button:hover,.zahlavi [aria-pressed=true]{color:var(--text)}
+.zahlavi [aria-pressed=true]::after{content:"";border:4px solid transparent;border-top-color:var(--sit);margin-top:4px}
+.clovek{height:152px;border-radius:16px;transition:background-color .15s var(--krivka)}.clovek[aria-current=true]{background:var(--zvednute)}
+.listky{display:grid;gap:14px;font-size:44px}
+.listek{position:relative;height:48px;display:grid;place-items:center;border-radius:4px;background:var(--list);color:var(--list-cislo);box-shadow:0 3px 0 -1px var(--list-pod);font-stretch:75%;font-weight:600;letter-spacing:-.02em;line-height:1}
+.listek b{font-weight:inherit;position:relative;top:.07em}
+.listek::before,.listek::after{content:"";position:absolute;top:-5px;left:22%;width:6px;height:12px;margin-left:-3px;border:1.5px solid var(--krouzek);border-radius:50%}.listek::after{left:78%}
+.clovek h2{font-size:22px;line-height:28px;overflow-wrap:anywhere}.clovek h2+p{color:var(--text2);font-size:14px;line-height:20px}
+.udaj{justify-self:end;text-align:right;height:50px}.udaj b{display:block;font-size:28px;line-height:32px;font-weight:500;font-variant-numeric:tabular-nums}.udaj small{display:block;font-size:13px;line-height:18px;color:var(--text2)}
+.udaj.raz b{color:color-mix(in srgb,var(--sit) var(--sytost,100%),#000)}
+/* šňůra zápasů: výhry nad sítí, prohry pod ní, nejnovější vpravo */
+.snura{position:relative;height:112px;display:flex;overflow:hidden;padding:0 6px}
+.snura::before{content:"";position:absolute;inset:calc(50% - 2px) 0 auto;height:4px;background:var(--sit)}.snura::after{content:"";position:absolute;inset:calc(50% - 9px) 0 auto;height:18px;border:solid var(--mic);border-width:0 5px;border-radius:3px}
+.snura span{flex:none;width:52px;display:grid;grid-template-rows:1fr 1fr;justify-items:center;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
+.snura i{font-style:normal;align-self:end;margin-bottom:10px;padding:4px 6px;border-radius:5px;background:var(--list);color:var(--list-cislo)}.snura .prohry i{grid-row:2;align-self:start;margin:10px 0 0}
+.snura .remiza i{box-shadow:inset 0 0 0 1.5px var(--text3);color:var(--text)}
+.seznam>p{padding:24px 16px 0;max-width:72ch;color:var(--text2)}.seznam>p a{color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--text3)}
+
+/* karta: kostra první obrazovky zápasu */
+.hraci-vyber{display:flex;gap:2px;min-width:0;margin-right:auto;padding:4px;border-radius:12px;background:var(--zvednute);overflow-x:auto;scrollbar-width:none}
+.hlava .hraci-vyber a{flex:none;margin:0;padding:0 14px;border-radius:8px}.hraci-vyber a[aria-current=true]{background:color-mix(in srgb,var(--zvednute) 88%,var(--text));color:var(--text)}
+.hlava>*{flex:none}.hlava>.hraci-vyber{flex:0 1 auto}
+.dve dl{width:148px}
+.zisk td small{font-size:inherit}
+.bod small{font-size:inherit}@media (max-height:700px){.bod small{display:none}}
+.popis .smery{display:flex;flex-wrap:wrap;gap:0 14px}.smery span{display:flex;align-items:center;gap:6px;white-space:nowrap}.smery svg{width:26px;height:10px;overflow:visible}
+.vymeny td:first-child a{display:block;line-height:36px}.vymeny tfoot td{border-bottom:0;height:44px;font-weight:500}
+.vymeny td.c,.vymeny th.c{padding-right:24px}
+.hraci td,.hraci thead th:not(:first-child){width:22%}.hraci{max-width:640px}.hraci thead th{font-weight:500;font-size:16px;color:var(--text);padding-right:12px}.hraci thead th:last-child{padding-right:8px}
+</style>
+</head>
+<body>
+<div class="stranka">
+  <div id="levo"></div>
+  <aside class="kurt" aria-label="Kurt shora"><div class="pisek" id="out"></div><div class="vyrez"><div class="pisek" id="hriste"></div><div class="pisek" id="rozslap"></div></div><div id="kresba"></div></aside>
+</div>
+<script>
+const D = /*DATA*/null
+/*SPOLECNE*/
+const H = D.hraci, max = v => v.length ? Math.max(...v) : null, prum = v => v.length ? v.reduce((a, b) => a + b) / v.length : null
+const body = h => h.esa + h.utok_body, chyby = h => h.podani_chyby + h.prijem_chyby + h.utok_chyby + h.jine_chyby
+const jak = z => z.skore[0] > z.skore[1] ? 'vyhry' : z.skore[0] < z.skore[1] ? 'prohry' : 'remiza'
+const den = z => z.cas ? z.cas.replace(/^\d+-0?(\d+)-0?(\d+)T/, '$2. $1. ') : z.nazev.replace('Zápas ', '')
+const proc = (a, b) => b ? zeZ(a, b) : '–', kmh = v => v === null ? '–' : `${cislo(v)} km/h`
+
+// součet hráče ze všech zápasů; nerozhodný zápas (video skončilo dřív) se do procenta výher nepočítá
+for (const h of H) {
+  const Z = h.zapasy, kolik = q => Z.filter(z => jak(z) === q).length, r = c => Z.flatMap(z => z.rychlost[c])
+  h.s = Z.reduce((s, z) => { for (const c in z.hrac) s[c] = (s[c] || 0) + z.hrac[c]; return s }, {})
+  Object.assign(h, { vyhry: kolik('vyhry'), prohry: kolik('prohry'), body: body(h.s), chyby: chyby(h.s), metry: Z.reduce((a, z) => a + z.metry, 0), vymen: Z.reduce((a, z) => a + z.vymen, 0), rozdil: Z.reduce((a, z) => a + z.skore[0] - z.skore[1], 0), podani: r('podani'), utok: r('utok'), lety: Z.flatMap(z => z.lety) })
+  h.winrate = h.vyhry + h.prohry ? h.vyhry / (h.vyhry + h.prohry) : -1; h.uspech = h.s.utok ? h.s.utok_body / h.s.utok : -1; h.nejPodani = max(h.podani) ?? -1
+}
+// nejlepší je ten, kdo vyhrává největší část zápasů; při shodě rozhodne počet výher, rozdíl ve skóre, body a nakonec míň chyb
+const poradi = (a, b) => b.winrate - a.winrate || b.vyhry - a.vyhry || b.rozdil - a.rozdil || b.body - a.body || a.chyby - b.chyby || a.jmeno.localeCompare(b.jmeno, 'cs')
+H.sort(poradi)
+let kdo = 0, razeni = 'winrate', rezim = 'utok', karta = false, odkud = 0
+const napisVzhled = () => tema(document.documentElement.dataset.tema)      // tlačítko se s každým překreslením tvoří znovu a šířka popisku rozhoduje o místě vedle něj
+const adresa = h => '#' + encodeURIComponent(h.jmeno)
+
+const SLOUPCE = [
+  ['winrate', 'Výhry', h => [podil(h.vyhry, h.vyhry + h.prohry), h.vyhry + h.prohry ? zeZ(h.vyhry, h.vyhry + h.prohry) : 'nerozhodně']],
+  ['body', 'Body', h => [h.body, [h.s.utok_body && tvar(h.s.utok_body, 'útok', 'útoky', 'útoků'), h.s.esa && tvar(h.s.esa, 'eso', 'esa', 'es')].filter(Boolean).join(', ').replace(/(\d) /g, '$1&nbsp;')]],
+  ['chyby', 'Chyby', h => [h.chyby, h.chyby ? `na ${tvar(h.s.doteky, 'dotek', 'doteky', 'doteků')}` : 'bez chyby']],
+  ['uspech', 'Úspěšnost útoku', h => [podil(h.s.utok_body, h.s.utok), h.s.utok ? zeZ(tvar(h.s.utok_body, 'bod', 'body', 'bodů'), h.s.utok) : 'bez útoku']],
+  ['nejPodani', 'Nejrychlejší podání', h => h.podani.length ? [cislo(h.nejPodani), 'km/h'] : ['–', h.s.podani ? 'nezměřeno' : 'bez podání']],
+  ['metry', 'Naběháno', h => [cislo(h.metry), 'metrů']]]
+
+function seznam() {
+  const P = H.map((h, i) => i).sort((a, b) => razeni === 'winrate' ? a - b : (razeni === 'chyby' ? 1 : -1) * (H[a][razeni] - H[b][razeni]) || a - b)
+  const odkazy = Z => Z.map(z => `<a href="${esc(z.odkaz)}">${esc(den(z))}</a>`).join(', '), bez = D.chybi.filter(z => !z.dva.length), dva = D.chybi.filter(z => z.dva.length)
+  $('#levo').innerHTML = `<main class="seznam"><header class="zalozky"><a href="/">Zápasy</a><h1>Hráči</h1><button id="tema"></button></header>` +
+    (H.length ? `<div class="mrizka zahlavi"><span></span><span></span><span>Výhry nad sítí, prohry pod ní</span>${SLOUPCE.map(([k, t]) => `<button data-raz="${k}" aria-pressed="${k === razeni}">${t}</button>`).join('')}</div>` : '') +
+    P.map(i => { const h = H[i]; return `<a class="mrizka clovek" href="${adresa(h)}" data-i="${i}" aria-current="${i === kdo}"><div class="listky"><div class="listek vyhry" role="img" aria-label="Výhry ${h.vyhry}"><b>${h.vyhry}</b></div><div class="listek prohry" role="img" aria-label="Prohry ${h.prohry}"><b>${h.prohry}</b></div></div>
+      <div><h2>${esc(h.jmeno)}</h2><p>${tvar(h.zapasy.length, 'zápas', 'zápasy', 'zápasů')}</p></div><div class="snura"></div>${SLOUPCE.map(([k, , f]) => { const [a, b] = f(h); return `<div class="udaj${k === razeni ? ' raz' : ''}"><b${a === 0 || a === '–' ? ' class="nic"' : ''}>${a}</b><small>${b}</small></div>` }).join('')}</a>` }).join('') +
+    (H.length ? '' : '<p>Zatím tu nikdo není. Hráči se objeví, jakmile u zápasu vyplníte jména.</p>') +
+    (bez.length ? `<p>Nejsou tu všichni, jména chybí u zápasů: ${odkazy(bez)}</p>` : '') + (dva.length ? `<p>Dva hráči se stejným jménem se nepočítají, odlište je u zápasů: ${odkazy(dva)}</p>` : '') +
+    (D.chyby.length ? `<p>Nepodařilo se načíst: ${D.chyby.map(esc).join(', ')}</p>` : '') + '</main>'
+  napisVzhled(); snury()
+}
+function snury() {      // do šňůry se vejde jen pár posledních zápasů, víc jich je na kartě
+  document.querySelectorAll('.snura').forEach(x => x.innerHTML = H[x.parentNode.dataset.i].zapasy.slice(-Math.max(1, Math.floor((x.clientWidth - 12) / 52))).map(z => `<span class="${jak(z)}"><i>${z.skore.join(':')}</i></span>`).join(''))
+}
+
+function ukazKartu() {
+  const h = H[kdo], s = h.s, Z = h.zapasy, radek = (n, b, c = '') => `<tr><th scope="row">${n}</th><td${b ? '' : ' class="nula"'}>${b}</td><td>${c}</td></tr>`, dl = (n, v, pod) => `<dl><dt>${n}</dt><dd class="velke">${v}</dd><dd>${pod}</dd></dl>`
+  const rychle = (n, v, c, bez) => dl(n, v.length ? `${cislo(max(v))}<small> km/h</small>` : '–', v.length ? `průměr ${kmh(prum(v))}` : s[c] ? 'nezměřeno' : bez)
+  const listek = (n, c, p, popis) => `<div class="cislo ${c} ${p}" role="img" aria-label="${popis}: ${n}" style="--cifer:${String(Math.max(h.vyhry, h.prohry)).length}"><i></i><i></i>${list(n).outerHTML}</div>`
+  $('#levo').innerHTML = `<header class="uvod" id="uvod"><div class="hlava"><a href="#">${ikona('m15 18-6-6 6-6')}Hráči</a><h1 class="skryty">${esc(h.jmeno)}</h1><nav class="hraci-vyber" aria-label="Hráč">${H.map((x, i) => `<a href="${adresa(x)}" aria-current="${i === kdo}">${esc(x.jmeno)}</a>`).join('')}</nav><button id="tema"></button></div>
+    ${listek(h.vyhry, 'a', 'vyhry', 'Výhry')}<div class="pul a"><div><h2>${tvar(h.body, 'získaný bod', 'získané body', 'získaných bodů')}</h2><table class="zisk">${radek('Útok', s.utok_body)}${radek('Esa', s.esa)}</table></div>
+      <div class="dve">${dl('Výhry', podil(h.vyhry, h.vyhry + h.prohry), h.vyhry + h.prohry ? `${zeZ(h.vyhry, h.vyhry + h.prohry)} ${h.vyhry + h.prohry === 1 ? 'zápasu' : 'zápasů'}` : 'zatím nerozhodně')}${dl('Úspěšnost útoku', podil(s.utok_body, s.utok), s.utok ? `${zeZ(tvar(s.utok_body, 'bod', 'body', 'bodů'), s.utok)} ${s.utok === 1 ? 'útoku' : 'útoků'}` : 'zatím bez útoku')}${rychle('Nejrychlejší podání', h.podani, 'podani', 'zatím bez podání')}${rychle('Nejrychlejší útok', h.utok, 'utok', 'zatím bez útoku')}</div></div>
+    ${listek(h.prohry, 'b', 'prohry', 'Prohry')}<div class="pul b"><div><h2>${tvar(h.chyby, 'zkažený míč', 'zkažené míče', 'zkažených míčů')}</h2><table class="zisk">${[['Podání', 'podani', 'zatím žádné'], ['Příjem', 'prijem', 'zatím žádný'], ['Útok', 'utok', 'zatím žádný']].map(([n, c, nic]) => radek(n, s[c + '_chyby'], s[c] ? zeZ('', s[c]) : nic)).join('')}${radek('Nahrávka a ostatní', s.jine_chyby)}</table></div>
+      <div class="dve">${dl('Doteky', s.doteky, h.vymen ? `${cislo(s.doteky / h.vymen, 1)} na výměnu` : '')}${dl('Naběháno', `${cislo(h.metry)}<small> m</small>`, `${cislo(h.metry / Z.length)} m na zápas`)}</div></div>
+    <button class="dolu" data-dolu>Zápas od zápasu${ikona('m6 9 6 6 6-6')}</button>
+    <div class="sit"><div class="pro"><button data-pas="-1"></button><span>Výhry</span><span>Prohry</span><button data-pas="1"></button></div><div class="pas">${Z.map(z => { const q = jak(z), b = body(z.hrac), c = chyby(z.hrac)
+      return `<a class="bod" href="${esc(z.odkaz)}" aria-label="Zápas ${esc(den(z))}, ${z.skore.join(':')}"><span class="${q === 'prohry' ? 'b' : 'a'}"><b>${z.skore.join(':')}</b>${tvar(b, 'bod', 'body', 'bodů')}, ${tvar(c, 'chyba', 'chyby', 'chyb')}<small>${q === 'remiza' ? 'nerozhodně' : z.s ? `spoluhráč ${esc(z.s)}` : esc(den(z))}</small></span></a>` }).join('')}</div></div></header>
+    <main class="dal"><section id="zapasy"><h2>Zápas od zápasu</h2><table class="vymeny"></table></section><section><h2>Všechny statistiky</h2><table class="hraci"></table>
+      <p>Body jsou esa a body z útoku. V chybách jsou i nahrávky a třetí doteky, které nešly přes síť. Rychlost je průměr za celý let míče, ne hned po úderu. Naběhané metry jsou orientační.</p></section></main>`
+  napisVzhled(); tabulky(h); prvni = null; umisti(); pas()
+  const v = $('.hraci-vyber'), ja = v.querySelector('[aria-current=true]'); v.scrollLeft = ja.offsetLeft - v.offsetLeft - (v.clientWidth - ja.offsetWidth) / 2      // když se všichni nevejdou, vybraný je uprostřed a kolečko jede do stran
+  v.addEventListener('wheel', e => { if (v.scrollWidth > v.clientWidth && !e.ctrlKey) { e.preventDefault(); v.scrollLeft += (e.deltaX || e.deltaY) * (e.deltaMode ? 32 : 1) } }, { passive: false })
+}
+const umisti = () => { const x = $('.sit'); x.style.left = getComputedStyle(x).position === 'absolute' ? $('.pul').offsetLeft - 16 + 'px' : '' }      // síť začíná za velkými čísly
+function tabulky(h) {
+  const Z = h.zapasy, S = h.s, n = Z.length, esa = x => x.podani ? `${x.podani}${x.esa ? `, ${tvar(x.esa, 'eso', 'esa', 'es')}` : ''}` : '–', c = v => `<td class="c${v === 0 || v === '–' ? ' nic' : ''}">${v}</td>`
+  const bunky = (x, v, m) => c(body(x)) + c(chyby(x)) + c(proc(x.utok_body, x.utok)) + c(esa(x)) + c(kmh(max(v))) + c(cislo(m))
+  $('.vymeny').innerHTML = `<thead><tr><th>Zápas</th><th>Skóre</th><th>Spoluhráč</th><th class="c">Body</th><th class="c">Chyby</th><th class="c">Body z útoků</th><th class="c">Podání</th><th class="c">Nejrychlejší podání</th><th class="c">Metry</th></tr></thead><tbody>` +
+    [...Z].reverse().map(z => `<tr data-odkaz="${esc(z.odkaz)}"><td><a href="${esc(z.odkaz)}">${esc(den(z))}</a></td><td>${z.skore.join(':')}</td><td>${z.s ? esc(z.s) : '?'}</td>${bunky(z.hrac, z.rychlost.podani, z.metry)}</tr>`).join('') + `</tbody><tfoot><tr><td>Celkem</td><td></td><td></td>${bunky(S, h.podani, h.metry)}</tr></tfoot>`
+  const pocet = (t, k) => [t, S[k], cislo(S[k] / n, 1)], uder = k => [pocet('Počet', k), pocet('Body', k + '_body'), pocet('Chyby', k + '_chyby'), ['Úspěšnost', podil(S[k + '_body'], S[k]), '']], rychlost = v => [['Průměrná rychlost', kmh(prum(v)), ''], ['Nejvyšší rychlost', kmh(max(v)), '']]
+  const G = [['Souhrn', [pocet('Doteky', 'doteky'), ['Body', h.body, cislo(h.body / n, 1)], ['Chyby', h.chyby, cislo(h.chyby / n, 1)]]], ['Podání', [pocet('Počet', 'podani'), pocet('Esa', 'esa'), pocet('Chyby', 'podani_chyby'), ...rychlost(h.podani)]], ['Příjem', [pocet('Počet', 'prijem'), pocet('Chyby', 'prijem_chyby')]],
+    ['Útok', [...uder('utok'), ...rychlost(h.utok)]], ['Z toho smeče', uder('smec'), 1], ['Skoky', [pocet('Počet', 'skoky'), ['Úspěšné', S.skoky ? S.skoky_ok : '–', S.skoky ? cislo(S.skoky_ok / n, 1) : '']]], ['Pohyb', [['Naběháno', `${cislo(h.metry)} m`, `${cislo(h.metry / n)} m`]]]]
+  $('.hraci').innerHTML = '<thead><tr><th></th><th scope="col">Celkem</th><th scope="col">Na zápas</th></tr></thead>' + G.map(([t, R, pod]) => `<tbody><tr class="nad${pod ? ' pod' : ''}"><th colspan="3" scope="rowgroup">${t}</th></tr>${R.map(([x, a, b]) => `<tr${pod ? ' class="odsad"' : ''}><th scope="row">${x}</th>${bunka(a)}<td${b === '0,0' ? ' class="nic"' : ''}>${b}</td></tr>`).join('')}</tbody>`).join('')
+}
+
+// kurt: hráč je vždycky dole a soupeř nahoře, i když v zápase hrál na druhé straně
+function kurt() {
+  const h = H[kdo], r = $('#rozslap').style, KDE = { utok: ['Útoky', 'Kam útočí', 'útok'], podani: ['Podání', 'Kam podává', 'podání'], postaveni: ['Postavení', 'Kde stojí'] }, L = h ? h.lety.filter(l => l[0] === KDE[rezim][2]) : []
+  const slapy = h && rezim !== 'postaveni' && h.slapano; r.maskImage = r.webkitMaskImage = slapy ? `url(${slapy})` : ''; r.visibility = slapy ? 'visible' : 'hidden'
+  const sipka = ([, co, [x, y], [u, v]]) => {
+    const d = Math.hypot(u - x, v - y) || 1, a = (u - x) / d, b = (v - y) / d, k = d - .12, B = (p, s) => `${(x + a * p - b * s).toFixed(2)} ${(y + b * p + a * s).toFixed(2)}`, silna = co === 'bod' || co === 'chyba'
+    return `<g stroke="var(--mic)" fill="none" stroke-linecap="round" stroke-width="${silna ? .11 : .05}"${silna ? '' : ' opacity=".75"'}><path d="M${B(Math.min(.28, k), 0)}L${B(k, 0)}"${co === 'chyba' ? ' stroke-dasharray=".02 .2"' : ''}/><path d="${co === 'chyba' ? `M${u - .2} ${v - .2}l.4 .4m0-.4l-.4 .4` : `M${B(k - .3, .2)}L${B(k, 0)}L${B(k - .3, -.2)}`}"/></g><circle cx="${x}" cy="${y}" r=".17" fill="var(--mic)"/>` }
+  const n = q => L.filter(l => l[1] === q).length, cary = ['hra', 'opraveno', 'chyba', 'bod'].flatMap(q => L.filter(l => l[1] === q && l[2] && l[3])), bez = L.length - cary.length      // body se kreslí poslední, aby je nic nezakrylo
+  const klic = [['bod', tvar(n('bod'), 'bod', 'body', 'bodů')], ['hra', `${n('hra')} hrálo se dál`], ['chyba', tvar(n('chyba'), 'chyba', 'chyby', 'chyb')], ['opraveno', `${n('opraveno')} v opravené výměně`]].filter(([q]) => n(q)).map(([q, t]) => `<span><svg viewBox="0 0 26 10" aria-hidden="true"><path d="${q === 'chyba' ? 'M1 5H25' : 'M1 5H24M19 1L24 5L19 9'}" fill="none" stroke="var(--mic)" stroke-linecap="round" stroke-width="${q === 'bod' || q === 'chyba' ? 3 : 1.5}"${q === 'chyba' ? ' stroke-dasharray=".5 5"' : ''}/></svg>${t}</span>`).join('')
+  const popis = !h ? '' : rezim === 'postaveni' ? `<p>Během výměn, za všechny zápasy</p>` : L.length ? `<p class="smery">${klic}</p>${bez ? `<p>${bez === 1 ? 'U jednoho míče' : `U ${bez} míčů`} není vidět, kam letěl</p>` : ''}` : `<p>Zatím bez ${rezim === 'utok' ? 'útoku' : 'podání'}</p>`
+  $('#kresba').innerHTML = `<svg class="hriste" viewBox="-2 -3 12 22" role="img" aria-label="${h ? `${KDE[rezim][1]} ${esc(h.jmeno)}` : 'Prázdný kurt'}"><defs><filter id="barva" x="0" y="0" width="1" height="1"><feFlood style="flood-color:var(--mic)"/><feComposite in2="SourceAlpha" operator="in"/></filter></defs>
+    <rect width="8" height="16" fill="none" stroke="var(--lajna)" stroke-width=".09"/>${rezim === 'postaveni' && h?.teplo ? `<image href="${h.teplo}" x="-2" y="-3" width="12" height="22" filter="url(#barva)" opacity=".85"/>` : ''}
+    <path d="M${karta ? -40 : -1} 8H9" stroke="var(--sit)" stroke-width=".15"/>${karta ? '' : '<circle cx="-1" cy="8" r=".2" fill="var(--mic)"/>'}<circle cx="9" cy="8" r=".2" fill="var(--mic)"/>${cary.map(sipka).join('')}${h ? '<text class="jmeno" x="4" y=".7" fill="var(--na-pisku)">soupeři</text>' : ''}</svg>
+    ${h ? `<div class="popis"><div><h2>${KDE[rezim][1]} ${esc(h.jmeno)}</h2>${popis}</div></div><div class="spodek"><div class="rezim">${Object.entries(KDE).map(([k, [t]]) => `<button data-r="${k}" aria-pressed="${k === rezim}">${t}</button>`).join('')}</div></div>` : ''}`
+}
+function vyber(i) { kdo = i; document.querySelectorAll('.clovek').forEach(x => x.setAttribute('aria-current', +x.dataset.i === i)); kurt() }
+
+// za # v adrese je jméno hráče, takže funguje tlačítko zpět i odkaz na jednoho hráče
+function podleAdresy() {
+  let j = ''; try { j = decodeURIComponent(location.hash.slice(1)) } catch {}
+  const i = j ? H.findIndex(h => h.jmeno === j) : -1, bylo = karta
+  if (!bylo && i >= 0) odkud = scrollY
+  karta = i >= 0; if (karta) kdo = i
+  if (jede) { cancelAnimationFrame(jede); jede = 0 }
+  karta ? ukazKartu() : seznam(); document.title = karta ? H[i].jmeno : 'Hráči'; kurt(); scrollTo({ top: karta ? 0 : odkud, behavior: 'instant' })
+}
+document.documentElement.dataset.tema = vzhled; podleAdresy(); addEventListener('hashchange', podleAdresy)
+addEventListener('resize', () => { if (karta) { umisti(); sirkaPasu() } else snury() })
+document.fonts.ready.then(() => { if (karta) sirkaPasu() })
+for (const u of ['mouseover', 'focusin']) $('#levo').addEventListener(u, e => { const x = e.target.closest('.clovek'); if (x && +x.dataset.i !== kdo) vyber(+x.dataset.i) })
+addEventListener('click', e => {
+  const b = e.target.closest('#tema,[data-raz],[data-r],[data-pas],[data-dolu],[data-odkaz],.zalozky a,.hlava a[href="#"]'); if (!b) return
+  const d = b.dataset
+  if (b.id) prepniVzhled()
+  else if (d.raz) { razeni = d.raz; seznam(); $(`[data-raz=${razeni}]`).focus() }
+  else if (d.r) { rezim = d.r; kurt(); $(`[data-r=${rezim}]`).focus() }
+  else if (d.pas) posun(cil + d.pas * $('.pas').clientWidth)
+  else if ('dolu' in d) sjed(Math.round($('.dal').getBoundingClientRect().top + scrollY))
+  else if (d.odkaz && !e.target.closest('a')) location.href = d.odkaz
+})
+</script>
+</body>
+</html>

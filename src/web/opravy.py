@@ -3,6 +3,7 @@ Formát: [{"snimek": začátek výměny, "bod": "A", "B" nebo null = nepočítá
 from skore import spocti
 from statistiky import osoba, rozbor, statistiky
 from udalosti import vitezove
+JEDEN_SET = dict(sety=1, body=10 ** 6)      # hraje se na jeden set: počítají se všechny body videa a skóre se nikdy nevynuluje, ať se hraje do kolika chce
 BLIZKO = 30      # snímků; o tolik se může začátek výměny posunout novým výpočtem, aby na ni oprava pořád platila
 
 def zkontroluj(O, R):
@@ -35,10 +36,10 @@ def pouzij(R, O):
 def opravene(surove, skoky, O):
     """(statistiky s opravami, statistiky z výpočtu, kolik oprav k výpočtu nesedí).
     Opravený bod platí pro skóre, série i side-out. Jak a kdo ho získal, se neví, takže se nikomu nepřičte jako útok, eso ani chyba."""
-    puvodni = statistiky(surove, (), skoky); P = puvodni['vymeny']; [t.update(rucne=0) for t in puvodni['tymy']]
+    puvodni = statistiky(surove, (), skoky, **JEDEN_SET); P = puvodni['vymeny']; [t.update(rucne=0) for t in puvodni['tymy']]
     if not O: return puvodni, puvodni, 0
-    R, _ = spocti(surove, lambda *a: pouzij(vitezove(*a), O))
-    s = statistiky([r | dict(podani_jiste=False, bod_dopad=None) for r in R], (), skoky); [t.update(rucne=0) for t in s['tymy']]      # vítězové už jsou daní, znovu se neodvozují
+    R, _ = spocti(surove, lambda *a: pouzij(vitezove(*a), O), **JEDEN_SET)
+    s = statistiky([r | dict(podani_jiste=False, bod_dopad=None) for r in R], (), skoky, **JEDEN_SET); [t.update(rucne=0) for t in s['tymy']]      # vítězové už jsou daní, znovu se neodvozují
     for r in s['vymeny']:
         if not r.get('rucne'): continue
         navic = 'po' in r
