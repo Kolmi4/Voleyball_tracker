@@ -1,19 +1,22 @@
 """Sledování 4 hráčů: poloha nohou v metrech na kurtu, 2 stopy na každé půlce, přiřazení podle předpovědi polohy.
 Kurt: x 0-8 m, y 0 (bližší koncová čára) - 16 m, síť y=8."""
-import cv2, numpy as np, pickle, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V
+import cv2, numpy as np, pickle
 from itertools import permutations
-REFC = np.float32([[144, 626], [1175, 614], [748, 365], [520, 367]])      # ručně v referenčním snímku 460
+REFC = np.float32(V['roh'])
 G = cv2.getPerspectiveTransform(REFC, np.float32([[0, 0], [8, 0], [8, 16], [0, 16]]))
 
 def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M=G):
-    z = np.load(motion); a = int(z['start']); det = pickle.load(open(yolox, 'rb')); R = {}; tr = {}; vel = {}; seen = {}; ht = {}
+    z = np.load(motion); SC = float(z['scale']); M = M @ np.diag([1/SC, 1/SC, 1]); a = int(z['start']); det = pickle.load(open(yolox, 'rb')); R = {}; tr = {}; vel = {}; seen = {}; ht = {}
     for i, h in enumerate(z['H']):
         P = M @ h; L = []
         for c, x, y, w, hh, s in det[a + i]:
-            if c or s < .15 or hh < 35: continue
+            if c or s < .15 or hh < 35 * SC: continue
             g = cv2.perspectiveTransform(np.float64([[[x + w/2, y + hh]]]), P)[0, 0]
             if -1.5 < g[0] < 9.5 and -3 < g[1] < 19: L.append((g, (x, y, w, hh, s)))
         R[a + i] = {}
+        # jistý hráč uvnitř kurtu se nezahazuje, i když je daleko od obou stop; kdo to je, rozhodne identita.py
+        jasny = lambda d: d[1][4] > .6 and -.5 < d[0][0] < 8.5 and (d[0][1] < 7.5 or d[0][1] > 9.5)
         for ids, sel in (('A1 A2'.split(), lambda g: g[1] < 8.7), ('B1 B2'.split(), lambda g: g[1] >= 8.7)):
             l = sorted([d for d in L if sel(d[0])], key=lambda d: -d[1][4])[:4]
             if ids[0] not in tr:
@@ -25,16 +28,17 @@ def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M
                 for k, j in zip(ids, m):
                     if j < 0: c += 2.5 + .1 * (i - seen[k]); continue
                     dd = (l[j][0] - tr[k] - vel[k] * (i - seen[k] if i - seen[k] < 5 else 0)) * (1, .25)   # hloubka je méně přesná
-                    e = np.hypot(*dd); c += e - .3 * l[j][1][4] if e < 2.0 + .1 * (i - seen[k]) else 9
+                    e = np.hypot(*dd); near = e < 2.0 + .1 * (i - seen[k]); c += e - .3 * l[j][1][4] if near else 2.4 if jasny(l[j]) else 9
                 if best is None or c < best[0]: best = (c, m)
             for k, j in zip(ids, best[1]):
                 if j < 0: continue
                 g, b = l[j]; n = i - seen[k]; x, y, w, hh, _ = b
                 # nohy zakryté bližším hráčem: rámeček je krátký, spodek dopočítat z obvyklé výšky
-                occ = any(o is not l[j] and o[1][1] + o[1][3] > y + hh + 5 and o[1][0] < x + w and o[1][0] + o[1][2] > x and o[1][1] < y + hh for o in L)
+                occ = any(o is not l[j] and o[1][1] + o[1][3] > y + hh + 5 * SC and o[1][0] < x + w and o[1][0] + o[1][2] > x and o[1][1] < y + hh for o in L)
                 if occ and k in ht and hh < .9 * ht[k]:
                     g = cv2.perspectiveTransform(np.float64([[[x + w/2, y + ht[k]]]]), P)[0, 0]
                 elif not occ: ht[k] = .95 * ht.get(k, hh) + .05 * hh
+                if n and np.hypot(*((g - tr[k]) * (1, .25))) > 2.0 + .1 * n: tr[k] = g; vel[k] = np.zeros(2); n = 0
                 if n: vel[k] = .8 * vel[k] + .2 * np.clip((g - tr[k]) / n, -.3, .3)
                 tr[k] = .5 * tr[k] + .5 * g; seen[k] = i; R[a + i][k] = (b, tuple(tr[k]))
     pickle.dump(R, open(out, 'wb')); return R

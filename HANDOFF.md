@@ -2,6 +2,16 @@
 
 Stav k 23. 12. 2026: **fáze 0 je hotová** na 720p verzi IMG_8861 (výsledky a příkazy v `README.md`). Fáze 1 nezačala a čeká na schválení uživatelem. Vývoj se přesouvá z cloudu na uživatelovo Windows PC s NVIDIA GeForce GTX 1660.
 
+## Stav lokální session (23. 12. 2026)
+
+První úkol níže je hotový: postup běží na Windows přes `DmlExecutionProvider` (asi 60 ms na snímek) a v 1080p, výsledky jsou v `README.md`. Uživatel výsledky fáze 0 pro IMG_8861 i IMG_8862 schválil.
+- IMG_8862 (druhá strana, ne proti slunci) vychází lépe: míč 98/103, samotný YOLOX 93/103. Doporučený záběr pro začátek fáze 1. Hodnoty pohledu kamery jsou v `src/zaber.py`.
+- Videa v `data/raw` jsou 1920 × 1080, ale H.264 SDR (BT.709), ne HDR HLG. Převod do SDR proto nebyl potřeba.
+- IMG_8861 má 1849 snímků a čísla značek sedí. 720p verze od uživatele není, kontrola shody běžela na zmenšeném 1080p: 132/148.
+- Rozměry v kódu zůstaly v jednotkách 1280x720, skripty je násobí podle výšky snímku (`scale` v `motion.npz`). Seznam „Co je svázané s 720p“ je tím vyřešený.
+
+**Fáze 1 začala** (větev `claude/faze-1`, uživatel ji schválil): doteky, hráči, podání, konec výměny a návrh bodu fungují na třech výměnách, viz `README.md`. Nezávislý test na IMG_8860 dopadl výrazně hůř (hráč 10/17, vítěz 3/7). Podle něj se opravila totožnost hráčů (`identita.py`), krátké výměny a vítěz podle dalšího podání: hráč 15/17, vítěz 7/7, ale už ne nezávisle. Skóre a statistiky počítá `statistiky.py`, zadání je v `ZADANI.md`. Další kroky: celý zápas ze záznamu, zrychlení, prostředí. Týmy strany nemění.
+
 ## První úkol v nové lokální session
 
 1. **Repozitář:** pokud ještě není naklonovaný, `git clone -b claude/faze-0 https://github.com/Kolmi4/Voleyball_tracker.git` a pracovat v něm.

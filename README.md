@@ -10,18 +10,37 @@ Závislosti: FFmpeg v PATH a `pip install opencv-python-headless numpy` plus jed
 Detektor si GPU vybere sám a vypíše, na čem běží. Váhy: `weights/yolox_m.onnx` (YOLOX release 0.1.1rc0, Apache-2.0).
 Složky `data/raw`, `data/frames`, `weights` a `out` je potřeba předem vytvořit.
 
-    ffmpeg -i data/raw/IMG_8861.mp4 -fps_mode passthrough -start_number 0 -qscale:v 2 data/frames/%05d.jpg
+    ffmpeg -i data/raw/IMG_8861.MOV -fps_mode passthrough -start_number 0 -qscale:v 2 data/frames/%05d.jpg
     python src/calibration/motion.py 240 689 out/motion.npz 460     # poslední číslo = referenční snímek úseku
     python src/tracking/yolox.py 240 689 out/yolox.pkl
     python src/tracking/ball_motion.py out/motion.npz out/ball_motion.pkl out/yolox.pkl
     python src/tracking/players.py
+    python src/tracking/identita.py out/players.pkl out/players.pkl      # opraví prohozené spoluhráče podle oblečení
     python src/evaluate.py data/labels/ball_8861_240-689.csv out/yolox.pkl out/ball_motion.pkl
     python src/overlay.py 240 689 out/prekryv.mp4
 
-Rohy kurtu v `players.py` (REFC) platí jen pro referenční snímek 460. Jiný úsek potřebuje vlastní referenci i rohy.
-Značky míče: `data/labels/*.csv`, čísla snímků od 0, 1280x720. Půlka = odhad podle velikosti míče.
+Rohy kurtu v `zaber.py` platí jen pro referenční snímek 460. Jiný úsek potřebuje vlastní referenci i rohy.
+Kontrolní výměna: `motion.py 1500 1739 out/motion_1500.npz 1620`, dál stejně s vlastními názvy výstupů.
+Rozměry v kódu i značky míče (`data/labels/*.csv`, čísla snímků od 0) jsou v jednotkách 1280x720, skripty je přepočítají podle výšky snímku. Půlka = odhad podle velikosti míče.
 
-### Výsledky (zásah = střed míče do 10 px od ruční značky)
+### Výsledky na 1080p (Windows, GTX 1660; zásah = střed míče do 10 px v 1280x720)
+| Úsek | YOLOX-m | Více snímků + YOLOX | totéž na 720p zmenšených z 1080p |
+|---|---|---|---|
+| Hlavní, bližší půlka | 37/70 | 65/70 | 64/70 |
+| Hlavní, vzdálenější půlka | 33/78 | 71/78 | 68/78 |
+| Kontrolní výměna (snímky 1500-1739, neladěno) | 18/40 | 38/40 | 38/40 |
+
+### IMG_8862, pohled z druhé strany (1080p, snímky 730-1355, celá výměna, neladěno)
+| Půlka | YOLOX-m | Více snímků + YOLOX |
+|---|---|---|
+| Bližší | 46/47 | 46/47 |
+| Vzdálenější | 47/56 | 52/56 |
+
+Rámeček hráče: bližší 100 a 100 %, vzdálenější 92 a 91 % snímků. Označení A = bližší půlka záběru, tedy opačný tým než u IMG_8861.
+Rohy, síť a výřezy pro každý pohled jsou v `src/zaber.py`, přepíná je proměnná prostředí `ZABER=IMG_8862`. Referenční snímek je 1060.
+Skripty se pouštějí ze složky `out/8862`, která má vlastní `data/frames`, `weights` a `out`, např. `python ../../src/tracking/yolox.py 730 1355 out/yolox.pkl`.
+
+### Původní výsledky na 720p z cloudu
 | Úsek | YOLOX-m | Více snímků + YOLOX |
 |---|---|---|
 | Hlavní, bližší půlka | 35/70 | 64/70 |
@@ -30,3 +49,66 @@ Značky míče: `data/labels/*.csv`, čísla snímků od 0, 1280x720. Půlka = o
 
 Míč chybí hlavně při dotecích a před tmavým pruhem za sítí. Kalibrace platí jen v rámci jedné výměny.
 Videa, snímky a váhy modelů do gitu nepatří.
+
+## Fáze 1: události výměny (první krok)
+`src/udalosti.py` rozdělí dráhu míče na paraboly, zlomy bere jako doteky a hráče vybírá podle rukou, zdánlivého zrychlení míče a pravidel (3 doteky, nikdo dvakrát po sobě). Bod navrhne z dopadu a z toho, kdo podává příště.
+
+    python src/udalosti.py motion.npz ball_motion.pkl players.pkl udalosti.json      # se správnou proměnnou ZABER
+    python src/evaluate_udalosti.py data/labels/events_8862_0-1433.csv udalosti.json
+    python src/overlay.py 0 1433 video.mp4 motion.npz players.pkl ball_motion.pkl udalosti.json
+
+| Výměna | Doteky (do 0,2 s) | Správný hráč | Přelety sítě |
+|---|---|---|---|
+| IMG_8862, 730-1366 | 16/16 | 16/16 | 6/6 |
+| IMG_8861, 240-689 | 12/12 | 12/12 | 4/4 |
+| IMG_8861, 1500-1739 | 6/6 | 5/6 | 2/2, 1 navíc |
+
+**Pozor:** pravidla pro výběr hráče se upravovala podle těchto výměn (před úpravami 30/34). Nezávislý test je níže.
+Bod: jediná výměna s podáním i dopadem (IMG_8862) vyšla B. V obou úsecích IMG_8861 dopad není, bod zůstává neurčený.
+Konec se hlásí až při jasném dopadu (snímek 1389), i když míč byl mrtvý už kolem 1361. Přelet sítě se odvozuje ze změny strany doteků.
+
+### Nezávislý test: IMG_8860 (snímky 120-3135, sedm výměn, kód beze změny)
+| | Výsledek |
+|---|---|
+| Doteky do 0,2 s | 15/17, navíc 17 (většinou mimo hru) |
+| Správná strana / správný hráč | 14/17 / 10/17 |
+| Přelety sítě | 5/9, navíc 2 |
+| Vítěz výměny | 3/7 správně, 1 neurčený, 3 výměny nenalezené, žádný špatně |
+| Falešné výměny | 2, z toho jedna s návrhem bodu (jistota 0,55) |
+
+Hlavní příčiny: B1 a B2 se při pauze prohodili (3 z 5 špatných hráčů), výměna s jedním dotekem se zahazuje (podání do sítě), míč mimo výřez nebo ztracený v letu výměnu rozdělí, čtyři doteky a síť program nezná.
+U výměn 137 a 2918 je vítěz správně, ale místo dopadu ne. Vítěz výměny jde ověřit podle toho, kdo podává příště.
+IMG_8860 je tímto použité, další úpravy potřebují nové testovací video.
+
+### Po opravách (IMG_8860 už není nezávislý test, úpravy vznikly podle něj)
+| | IMG_8860 před | IMG_8860 po | Ostatní úseky po |
+|---|---|---|---|
+| Doteky do 0,2 s | 15/17 | 15/17 | 34/34 |
+| Správný hráč | 10/17 | 15/17 | 33/34 |
+| Přelety sítě (přísnější měření, viz níže) | 5/9, navíc 2 | 6/9, navíc 1 | 12/12, navíc 1 |
+| Nalezené výměny / falešné | 4/7 / 2 | 7/7 / 0 | - |
+| Vítěz výměny | 3/7 | 7/7, jen z dopadu 5/7 | - |
+
+- `identita.py`: rozdíl vzhledu spoluhráčů se zjistí z celého videa, prohození se opraví zpětně. Kdyby byli oba oblečení stejně, nepomůže.
+- `players.py`: jasně viditelný hráč se nezahazuje, i když je daleko od obou stop.
+- Výměna začíná podáním (nadhoz a úder u koncové čáry), stačí jeden dotek, ztracený míč ji do 2 s nepřeruší, čtvrtý dotek je možný.
+- Vítěz podle dalšího podání platí jen do 30 s.
+- Zbývá: 16 doteků navíc na IMG_8860 (3 uvnitř výměn), 2 nenalezené doteky, poslední výměna videa nemá kontrolu dalším podáním.
+- Testy pravidel: `python tests/test_vymeny.py`, neobvyklé vstupy: `python tests/test_vstupy.py`.
+- Přelety se od revize kódu měří mírněji: nenalezený dotek mezi dvěma správnými už přelet nekazí. Stejný výstup na IMG_8860 pak dá 7/9, navíc 0.
+- Slepý test na celém IMG_8861 (0–1848, zápis hotový před spuštěním, kód `b9a4acd`): doteky 22/22, hráč 21/22, výměny 3/3, podávající 3/3, vítěz 2/3. Nových je z toho jen 4 doteků a 1 celá výměna, ty byly správně všechny.
+- Po opravách podle tohoto testu (už není nezávislý): hráč 22/22, vítěz 3/3, míč 139/148 místo 136/148. Dráha míče počítá s tím, že u kamery je v obraze rychlejší, a míč za koncovou čárou u kamery je aut.
+- Známé omezení: při pohybu kamery mezi výměnami se vyrovnání řídí pozadím a koncová čára u kamery ujede (v IMG_8861 o 24 až 35 px z 720). Pomůže stativ.
+- Vzdálený jistý hráč se v `players.py` přiřazuje schválně levněji než výpadek. S dražší cenou vyjde na IMG_8860 hráč 14/17 a vítěz 6/7.
+
+## Skóre a statistiky
+    python src/skoky.py motion.npz yolox.pkl players.pkl udalosti.json      # nepovinné: skoky po míči
+    python src/statistiky.py udalosti.json players.pkl zapas.html --jmena "A1=Petr,A2=Jan"      # se správnou proměnnou ZABER
+    python tests/test_statistiky.py
+
+`skore.py` drží body a sety, `statistiky.py` počítá podle definic v `ZADANI.md` a uloží stránku a JSON. Týmy strany nemění; kdyby ano, `--strany` se snímky výměn nebo `auto`.
+- 40 náhodných umělých zápasů bez výměny stran a stejných 40 s ní: skóre i sety sedí přesně. Předpokládá se, že se našly všechny výměny.
+- IMG_8860 proti ručnímu zápisu: skóre 4:3, zdroje bodů 7/7, přelety 7/7. Liší se příjem: chybí jeden u A1 (nenalezený dotek) a je navíc jeden u B2 (dotek, který z videa nejde potvrdit). Není to nezávislý test.
+- Skoky: v průběhu výměn všech videí tři nálezy (8860 B1 a A1, 8861 A2), všechny skutečné. Dva neúspěšné, u A2 záznam končí dřív než výměna, proto se nepočítá. Úspěšný skok v záznamech zatím není, pravidlo je ověřené jen testem.
+- Metry nemají s čím porovnat, ber je orientačně.
+- Rychlost míče také ne. Na IMG_8861 a IMG_8860 vychází podání 32 až 45 km/h a útoky 10 až 40 km/h, vždy průměr za celý let.

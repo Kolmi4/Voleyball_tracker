@@ -1,0 +1,58 @@
+"""Neobvyklé vstupy z revize kódu. Spuštění: python tests/test_vstupy.py"""
+import os, subprocess, sys, tempfile
+K = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'); sys.path[:0] = [K, os.path.join(K, 'calibration'), os.path.join(K, 'tracking')]
+sys.argv = sys.argv[:1]
+import numpy as np
+from evaluate_udalosti import paruj
+from udalosti import segments, za_carou
+from skoky import najdi
+from players import G
+from zaber import nacti
+import ball_motion, motion
+
+def test_kratka_draha():
+    for n in range(5): assert segments(np.arange(n), np.zeros((n, 2))) == []
+    t = np.arange(20.); F = np.r_[np.arange(20), 500, 501]; P = np.r_[np.stack([t * 3, .5 * t * t], 1), [[0, 0], [1, 1]]]      # dva osamocené body na konci
+    s = segments(F, P); assert [(a, b) for a, b, _ in s] == [(0, 19)]
+
+def test_parovani():
+    T, E = [(100, 'A1'), (110, 'B1')], [(95, 'A1', 1), (104, 'B1', 1)]
+    hit, free = paruj(T, E); assert [(h[0], h[2]) for h in hit] == [(100, 95), (110, 104)] and free == []
+    hit, free = paruj([(100, 'A1')], [(96, 'A2', 1), (101, 'A1', 1), (300, 'B1', 1)]); assert hit[0][2] == 101 and [e[0] for e in free] == [96, 300]
+
+def test_neregistrovany_snimek():
+    a, b = np.eye(3), 2 * np.eye(3); H, ch = motion.dopln([None, a, None, None, b]); assert ch == [0, 2, 3] and [h[0, 0] for h in H] == [1, 1, 1, 2, 2]
+    motion.R = [(np.zeros((0, 2), np.float32), np.zeros((1, 128), np.float32))]; motion.SC = 1; f = motion.feats
+    motion.feats = lambda _: [(np.zeros((1, 2), np.float32), None)]
+    try: H, q = motion.one(0); assert H is None and q[0] == 0
+    finally: motion.feats = f
+
+def test_utok_ke_kamere():
+    x = np.array([[662, 301], [656, 307], [649, 312], [640, 320], [632, 329], [623, 340], [612, 354], [601, 371], [588, 389], [573, 412], [556, 440], [537, 473], [514, 515], [486, 569], [452, 633.]])      # skutečný útok do autu, IMG_8861 1733-1747
+    C = np.zeros((20, 2, 3)); C[:, 0] = (100, 100, 5); C[:, 1, 2] = -50; C[:15, 1] = np.c_[x, np.full(15, 45)]; ball_motion.SC = 1.0
+    T, keep = ball_motion.track(C); assert keep[:15].all() and np.allclose(T[:15, :2], x)
+
+def test_median():
+    I = np.random.default_rng(1).integers(0, 256, (10, 6, 7, 3), np.uint8)
+    for n in (5, 6, 9, 10): assert np.array_equal(ball_motion.median(I[:n]), np.median(I[:n], axis=0))
+
+def test_za_carou():
+    assert za_carou([(3, .5), (2.6, -.1), (2, -.5)]) == (2.6, -.1) and za_carou([(2.6, -.02)]) == (2.6, -.1) and za_carou([(1.3, -27), (3, 2)]) is None and za_carou([]) is None
+
+def test_chybejici_snimek():
+    try: nacti(os.path.join(tempfile.gettempdir(), 'neni_00001.jpg')); assert False
+    except FileNotFoundError as e: assert 'neni_00001.jpg' in str(e)
+
+def test_dva_ramecky_v_jednom_snimku():
+    import cv2
+    x, y = cv2.perspectiveTransform(np.float64([[[4, 4]]]), np.linalg.inv(G))[0, 0]; r = (0, x - 40, y - 30, 80, 30, .9); PL = {f: {'A1': ((0, 0, 0, 0), (4., 4.))} for f in range(6)}
+    ležel = lambda n, k: najdi(np.array([np.eye(3)] * 6), 0, 1, {f: [r] * k if f < n else [] for f in range(6)}, PL)
+    assert ležel(2, 2) == [] and [s['kdo'] for s in ležel(4, 1)] == ['A1']      # 2 snímky po 2 rámečcích nejsou 4 snímky
+
+def test_chybna_jmena():
+    for j in ('A1', 'X9=Petr'):
+        v = subprocess.run([sys.executable, os.path.join(K, 'statistiky.py'), 'x', 'x', 'x', '--jmena', j], capture_output=True); assert v.returncode == 2 and b'Traceback' not in v.stderr
+
+if __name__ == '__main__':
+    for n, t in list(globals().items()):
+        if n.startswith('test_'): t(); print('OK', n)

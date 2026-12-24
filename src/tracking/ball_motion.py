@@ -2,25 +2,36 @@
 1) snímky stabilizované do reference, 2) rozdíl proti mediánu okolních snímků,
 3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
 5) vyřazení bodů, které neleží na lokální parabole."""
-import cv2, numpy as np, pickle, sys
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, nacti
+import cv2, numpy as np, pickle
 from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
-X0, Y0, W, HH = 380, 0, 560, 580
+X0, Y0, W, HH = V['mic']      # výřez; všechny rozměry v 1280x720, SC je převádí na skutečné rozlišení
+SC = 1.0
 K = 8
+VMAX = 80      # nejvyšší běžná rychlost míče na snímek v 1280x720; těsně u kamery má prudký útok přes 70
+ODCH = .2      # povolená odchylka od paraboly jako podíl rychlosti: míč letící ke kameře se v obraze zvětšuje a zrychluje
 
 def load(a):
     f, H = a
-    T = np.float64([[1, 0, -X0], [0, 1, -Y0], [0, 0, 1]])
-    return cv2.warpPerspective(cv2.imread(f'data/frames/{f:05d}.jpg'), T @ H, (W, HH), borderMode=cv2.BORDER_REPLICATE)
+    T = np.float64([[1, 0, -X0 * SC], [0, 1, -Y0 * SC], [0, 0, 1]])
+    return cv2.warpPerspective(nacti(f'data/frames/{f:05d}.jpg'), T @ H, (round(W * SC), round(HH * SC)), borderMode=cv2.BORDER_REPLICATE)
 
 def disc(r):
-    n = int(r * 1.8) + 1; y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
-    i = (d <= r).astype(np.float32); o = ((d > r + 1) & (d <= r * 1.7 + 1)).astype(np.float32)
+    r *= SC; n = int(r * 1.8 + SC); y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
+    i = (d <= r).astype(np.float32); o = ((d > r + SC) & (d <= r * 1.7 + SC)).astype(np.float32)
     return i / i.sum(), o / o.sum()
+
+def median(I):
+    """Totéž co np.median(I, axis=0), asi 10x rychleji: třídění výměnami přes celé snímky."""
+    I = list(I); n = len(I)
+    for r in range(n):
+        for j in range(r % 2, n - 1, 2): I[j], I[j+1] = cv2.min(I[j], I[j+1]), cv2.max(I[j], I[j+1])
+    return (I[(n - 1) // 2].astype(np.float32) + I[n // 2]) / 2
 
 def cand(t):
     n = len(S); idx = [t + d for d in (-40, -32, -24, -16, -8, 8, 16, 24, 32, 40) if 0 <= t + d < n]
-    bg = np.median(S[idx], axis=0)
-    D = cv2.GaussianBlur(np.abs(S[t].astype(np.float32) - bg).max(2), (3, 3), 0)
+    bg = median(S[i] for i in idx)
+    k = 2 * round(SC) + 1; D = cv2.GaussianBlur(np.abs(S[t].astype(np.float32) - bg).max(2), (k, k), 0)
     D = np.minimum(D, 60)                         # kontrast nad 60 už nepřidává jistotu
     best = np.full(D.shape, -1e9, np.float32)
     for r in (4, 5.5, 7, 9):
@@ -28,23 +39,24 @@ def cand(t):
     out = []
     for _ in range(K):
         _, v, _, (x, y) = cv2.minMaxLoc(best)
-        out.append((x + X0, y + Y0, v)); cv2.circle(best, (x, y), 9, -1e9, -1)
+        out.append((x + X0 * SC, y + Y0 * SC, v)); cv2.circle(best, (x, y), round(9 * SC), -1e9, -1)
     return out
 
 def link(C):
     P = C[..., :2]; s = -np.clip(C[..., 2], 0, 60) / 10
     n = len(C); V = s[0][:, None] + s[1][None]; B = []
-    d = np.linalg.norm(P[1][None] - P[0][:, None], axis=-1); V = V + np.where(d > 45, 6, 0)
+    d = np.linalg.norm(P[1][None] - P[0][:, None], axis=-1); V = V + np.where(d > VMAX, 6, 0)
     for t in range(2, n):
         acc = np.linalg.norm(P[t][None, None] - 2 * P[t-1][None, :, None] + P[t-2][:, None, None], axis=-1)
         v = np.linalg.norm(P[t][None] - P[t-1][:, None], axis=-1)
-        c = V[:, :, None] + np.minimum(acc / 5, 5) + np.where(v > 45, 6, 0)[None]
+        c = V[:, :, None] + np.minimum(acc / np.maximum(5, ODCH * v), 5) + np.where(v > VMAX, 6, 0)[None]
         B.append(c.argmin(0)); V = c.min(0) + s[t][None]
     j, k = np.unravel_index(V.argmin(), V.shape); path = [k, j]
     for b in B[::-1]: path.append(b[path[-1], path[-2]])
     return np.array(path[::-1])
 
 def track(C, smin=0):
+    C = C / (SC, SC, 1)                           # dráha se hodnotí v 1280x720
     p = link(C); T = C[np.arange(len(C)), p]; ok = T[:, 2] > smin; keep = ok.copy()
     for t in np.where(ok)[0]:                     # parabola v okně před / kolem / za bodem
         best = 99
@@ -53,8 +65,9 @@ def track(C, smin=0):
             if len(i) >= 4:
                 e = [abs(np.polyval(np.polyfit(i - t, T[i, d], 2 if len(i) > 4 else 1), 0) - T[t, d]) for d in (0, 1)]
                 best = min(best, np.hypot(*e))
-        keep[t] = best < 6
-    return T, keep
+        v = np.hypot(*(T[t, :2] - T[t-1, :2])) if t and ok[t-1] else 0
+        keep[t] = best < (max(6, ODCH * v) if v < VMAX else 6)
+    return T * (SC, SC, 1), keep
 
 def demote(C, H, a, yolox):
     """Kandidát uvnitř rámečku osoby (hlava, lokty) ztrácí 25 bodů skóre; není vyřazen, míč může být v rukou."""
@@ -63,19 +76,27 @@ def demote(C, H, a, yolox):
         q = cv2.perspectiveTransform(C[i, None, :, :2], np.linalg.inv(h))[0]
         for c, x, y, w, hh, sc in det[a + i]:
             if c == 0 and sc > .3:
-                C[i, (q[:, 0] > x) & (q[:, 0] < x + w) & (q[:, 1] > y - 2) & (q[:, 1] < y + hh), 2] -= 25
+                C[i, (q[:, 0] > x) & (q[:, 0] < x + w) & (q[:, 1] > y - 2 * SC) & (q[:, 1] < y + hh), 2] -= 25
     # kandidáti obecného detektoru (dobrý tam, kde míč splývá s pozadím za sítí)
     E = np.zeros((len(C), 2, 3)); E[..., :2] = C[:, :1, :2]; E[..., 2] = -50
     for i, h in enumerate(H):
         q = sorted([d for d in det[a + i] if d[0] == 32 and d[5] > .1], key=lambda d: -d[5])[:2]
         for j, d in enumerate(q): E[i, j] = (*cv2.perspectiveTransform(np.float64([[[d[1]+d[3]/2, d[2]+d[4]/2]]]), h)[0, 0], 30 + 30 * d[5])
+    v = E[:, 0, 2] > 0
+    for i in range(1, len(E) - 1):                # jediný vynechaný snímek (míč za nohou hráče): bod doprostřed, jinak se dráha přetrhne
+        m = (E[i-1, 0, :2] + E[i+1, 0, :2]) / 2
+        if v[i-1] and v[i+1] and not v[i] and np.hypot(*(E[i+1, 0, :2] - m)) < VMAX * SC and not ((np.linalg.norm(C[i, :, :2] - m, axis=1) < 15 * SC) & (C[i, :, 2] > 0)).any(): E[i, 0] = (*m, 10)
     return np.concatenate([C, E], 1)
 
 def run(motion, out, yolox):
-    global S
-    z = np.load(motion); a = int(z['start']); H = z['H']
-    with Pool(4) as p: S = np.array(p.map(load, [(a + i, h) for i, h in enumerate(H)], chunksize=16))
-    with Pool(4) as p: C = np.array(p.map(cand, range(len(S)), chunksize=8), np.float64)
+    global S, SC
+    z = np.load(motion); a = int(z['start']); H = z['H']; SC = float(z['scale'])
+    C, n = [], len(H)
+    with Pool(max(1, os.cpu_count() - 2)) as p:
+        for c in range(0, n, 400):                # po kusech s okrajem 40 snímků pro medián, aby se do paměti vešel i celý zápas
+            lo = max(0, c - 40); S = p.map(load, [(a + i, H[i]) for i in range(lo, min(n, c + 440))])
+            C += p.map(cand, range(c - lo, min(n, c + 400) - lo))
+    C = np.array(C, np.float64)
     np.save(out.replace('.pkl', '_cand.npy'), C)
     T, keep = track(demote(C, H, a, yolox))
     R = {}
