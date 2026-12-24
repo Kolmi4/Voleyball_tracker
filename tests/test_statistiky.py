@@ -3,7 +3,7 @@ import os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import numpy as np
 from skore import Zapas, spocti
-from statistiky import autor, polohy, rozbor, statistiky
+from statistiky import autor, polohy, rozbor, rychlosti, statistiky
 from udalosti import vitezove
 
 def v(t, *doteky, bod=None, dopad=None, podani=True):
@@ -72,6 +72,16 @@ def test_skoky():
 def test_metry_jen_ve_hre():
     g = np.random.default_rng(1); PL = {f: {'A1': (None, (2 + min(max(f - 100, 0), 90) * .05 + g.normal(0, .03), 4))} for f in range(400)}
     R = [dict(zacatek=100, konec=190, otoceno=False)]; p = polohy(PL, R)['A1']; assert abs(p['m'] - 4.5) < .4 and p['snimky'] == 91
+
+def test_rychlost():
+    PL = {f: {'A1': (None, (4, 0)), 'B2': (None, (4, 12 if f < 60 else 13 if 82 <= f <= 98 else 9))} for f in range(140)}      # B2 při útoku na 90 vyskočí, ve skutečnosti stojí na 9 m
+    m = lambda *d, **k: rychlosti(PL, statistiky([v(0, *d, **k)])['vymeny']); km = lambda s: round(s / 30 * 30000 / 1001 * 3.6, 1)
+    h = m('A1', 'B2', 'B1', 'B2h', bod='B', dopad=[4, 2]); assert h['A1'] == dict(podani=[km(12)], utok=[]) and h['B2'] == dict(podani=[], utok=[km(7)])
+    assert m('A1', 'B2', 'B1', 'B2h', bod='A', dopad=[4, -.1])['B2']['utok'] == []      # ztracen za čárou u kamery
+    def z(*d, **k): V = statistiky([v(0, *d, **k)])['vymeny']; rychlosti(PL, V); return V[0]['rychlost']      # rychlost u zdroje bodu
+    assert z('A1', 'B2', bod='A') == km(12) and z('A1', 'B2', 'B1', 'B2h', bod='B', dopad=[4, 2]) == km(7)
+    assert z('A1', 'B2', 'B1', 'B2h', bod='A', dopad=[4, -.1]) is None and z('A1', 'B2', 'B1', bod='A', dopad=[4, 12]) is None      # neviděný dopad a chyba po cizím podání
+    assert m('A1', bod='B', dopad=[4, 7])['A1']['podani'] == [] and m('A1', bod='A', dopad=[4, 14])['A1']['podani'] == [km(14)]      # do sítě ne, eso ano
 
 if __name__ == '__main__':
     for n, t in list(globals().items()):

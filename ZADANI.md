@@ -19,6 +19,7 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 | Zdroj bodu: útok, eso, chyba soupeře | funguje | střední |
 | Heatmapa postavení jen během výměny | funguje | dobrá u bližšího týmu, horší do hloubky u vzdálenějšího |
 | Naběhané metry | funguje, přesnost neověřená | orientační, chvění polohy se musí vyhladit |
+| Rychlost podání a útoku | funguje, přesnost neověřená | průměr za let, není s čím porovnat |
 | Statistiky hráčů přes více zápasů | chybí | po zápase se doplní, kdo byl A1 až B2 |
 | Prostředí pro prohlížení | zatím jedna stránka na zápas | - |
 | Živé skóre na notebooku | chybí | viz níže |
@@ -36,6 +37,7 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 - **Úspěšnost útoku:** body ÷ všechny útoky.
 - **Side-out:** vyhrané výměny při příjmu ÷ všechny příjmové výměny. **Break point:** totéž při vlastním podání.
 - **Heatmapa a metry:** jen od podání do konce výměny.
+- **Rychlost míče:** vodorovná vzdálenost ÷ čas od úderu k dalšímu doteku nebo viděnému dopadu, u hráče průměr a maximum zvlášť pro podání a útok. Je to průměr za celý let, ne rychlost hned po úderu. Neměří se míč do sítě a míč, jehož konec letu není vidět.
 
 ## Pravidla počítání
 - Vítěze výměny určí další podání. Dopad míče rozhoduje, jen když další podání není: hlavně poslední bod setu.
@@ -43,16 +45,16 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 - Úplně přehlédnutá výměna posune skóre o bod. V prostředí proto bude tlačítko +1 / -1.
 
 ## Rychlost teď
-Měřeno na stolním počítači s GTX 1660, IMG_8860 (100,6 s záznamu, 1080p, 30 snímků/s):
+Měřeno na stolním počítači s GTX 1660, celé IMG_8861 (61,7 s záznamu, 1080p, 30 snímků/s), bez rozdělení videa na snímky:
 
 | Krok | Čas |
 |---|---|
-| Pohyb kamery | 20 min |
-| Detekce hráčů a míče (běžela souběžně) | 4,5 min |
-| Dráha míče | 7,5 min |
-| Celkem | 28 min, asi 17× pomaleji než skutečný čas |
+| Pohyb kamery a detekce hráčů a míče (běží souběžně) | 189 s, z toho pohyb kamery 143 s |
+| Dráha míče a hráči (běží souběžně) | 125 s |
+| Události a skoky | 11 s |
+| Celkem | 325 s, asi 5× pomaleji než skutečný čas (před zrychlením 977 s) |
 
-Výměny tvořily asi pětinu tohoto záznamu, takže na dopočítání zbývají pauzy.
+Na IMG_8860 tvořily výměny asi pětinu záznamu, takže na dopočítání zbývají pauzy.
 
 ## Postup
 1. **Celý zápas ze záznamu:** zrychlit zpracování, skóre, statistiky, heatmapa. Dva zápasy: první na ladění, druhý jako nezávislý test.

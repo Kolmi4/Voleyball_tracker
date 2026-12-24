@@ -111,3 +111,4 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - IMG_8860 proti ručnímu zápisu: skóre 4:3, zdroje bodů 7/7, přelety 7/7. Liší se příjem: chybí jeden u A1 (nenalezený dotek) a je navíc jeden u B2 (dotek, který z videa nejde potvrdit). Není to nezávislý test.
 - Skoky: v průběhu výměn všech videí tři nálezy (8860 B1 a A1, 8861 A2), všechny skutečné. Dva neúspěšné, u A2 záznam končí dřív než výměna, proto se nepočítá. Úspěšný skok v záznamech zatím není, pravidlo je ověřené jen testem.
 - Metry nemají s čím porovnat, ber je orientačně.
+- Rychlost míče také ne. Na IMG_8861 a IMG_8860 vychází podání 32 až 45 km/h a útoky 10 až 40 km/h, vždy průměr za celý let.

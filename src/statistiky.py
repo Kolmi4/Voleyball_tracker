@@ -76,6 +76,28 @@ def polohy(PL, R):
     for o in out.values(): o['xy'] = np.concatenate(o['xy']) if o['xy'] else np.zeros((0, 2))
     return out
 
+def misto(PL, k, f):
+    """Kde hráč stál při doteku. Ve výskoku se nohy promítnou až o metry dál od kamery, pak platí poloha před odrazem nebo po dopadu."""
+    m = lambda a, b: [np.median(p, 0)] if (p := [PL[i][k][1] for i in range(f + a, f + b) if k in PL.get(i, {})]) else []
+    ted, okolo = m(-2, 3), m(-14, -9) + m(10, 15)
+    return min([max(okolo, key=lambda q: q[1])] + ted, key=lambda q: q[1]) if ted and okolo else None
+
+def rychlosti(PL, R):
+    """{hráč: {'podani': [km/h], 'utok': [km/h]}}: průměrná vodorovná rychlost letu přes síť k dalšímu doteku nebo k viděnému dopadu.
+    Do výměny uloží 'rychlost' úderu, který ji rozhodl: poslední přelet, pokud ho zahrál ten, kdo je u zdroje bodu."""
+    out = {k: dict(podani=[], utok=[]) for k in ID}
+    for r in R:
+        D, g = platne(r)[0], r['dopad']; K = [(d['snimek'], misto(PL, d['kdo'], d['snimek']), d['kdo'][0]) for d in D]; r['rychlost'] = None
+        if r['prelety'] > sum(a[2] != b[2] for a, b in zip(K, K[1:])):
+            p = 'B' if K[-1][2] == 'A' else 'A'; K.append((r['konec'], g if g and g[1] >= 0 and (g[1] < 8) == (p == 'A') else None, p))      # y < 0: míč zmizel za čárou u kamery, dopad není vidět
+        for i, (a, b) in enumerate(zip(K, K[1:])):
+            if a[2] == b[2]: continue
+            k, v = osoba(D[i]['kdo'], r['otoceno']), None
+            if b[0] > a[0] and a[1] is not None and b[1] is not None:
+                v = round(float(np.hypot(b[1][0] - a[1][0], b[1][1] - a[1][1]) / (b[0] - a[0]) * FPS * 3.6), 1); out[k]['utok' if i or not r['podani'] else 'podani'].append(v)
+            r['rychlost'] = v if k == r['autor'] else None
+    return out
+
 def heatmapa(xy, sit_dole=False, s=30):
     """Vlastní půlka 8x8 m s metrem navíc po stranách a dvěma vzadu, síť nahoře, nebo otočené se sítí dole. PNG v base64."""
     H = np.histogram2d(xy[:, 1], xy[:, 0], bins=(11 * s // 5, 10 * s // 5), range=((-1, 10), (-1, 9)))[0].astype(np.float32); H = cv2.GaussianBlur(H, (0, 0), 2.4)
@@ -106,7 +128,7 @@ def statistiky(V, strany=(), skoky=(), **pravidla):
 
 def podil(a, b): return f'{a/b:.0%} ({a}/{b})'.replace('%', ' %') if b else '–'
 
-def stranka(s, pol, J, nazev):
+def stranka(s, pol, ry, J, nazev):
     e = html.escape; T, H = s['tymy'], s['hraci']; tym = [f'{J["A1"]} a {J["A2"]}', f'{J["B1"]} a {J["B2"]}']; b = [t['body'] for t in T]
     sk = ' , '.join(f'{x}:{y}' for x, y in s['sety']) + (' , ' if s['sety'] and any(s['skore']) else '') + (f'{s["skore"][0]}:{s["skore"][1]}' if any(s['skore']) or not s['sety'] else '')
     radky = [('Side-out', [podil(t['sideout'], t['prijem_vymen']) for t in T]), ('Break point', [podil(t['breakpoint'], t['podani_vymen']) for t in T]), ('Body z útoku', [t['utok'] for t in T]),
@@ -118,8 +140,10 @@ def stranka(s, pol, J, nazev):
     sk_col = ''.join(f'<colgroup span="{len(c)}"></colgroup>' for _, c in G); sk_nad = ''.join(f'<th colspan="{len(c)}" scope="colgroup">{n}</th>' for n, c in G); sk_pod = ''.join(f'<th scope="col">{x}</th>' for _, c in G for x in c)
     celkem = lambda h: (h['doteky'], h['esa'] + h['utok_body'], h['podani_chyby'] + h['prijem_chyby'] + h['utok_chyby'] + h['jine_chyby'])
     ct = ''.join(f'<tr><th scope="row">{e(J[k])}</th>' + ''.join(f'<td>{x}</td>' for x in celkem(H[k])) + '</tr>' for k in ID)
+    kmh = lambda v: f'<td>{len(v)}</td>' + (f'<td>{np.mean(v):.0f} km/h</td><td>{max(v):.0f} km/h</td>' if v else '<td>–</td><td>–</td>')
+    rt = ''.join(f'<tr><th scope="row">{e(J[k])}</th>{kmh(ry[k]["podani"])}{kmh(ry[k]["utok"])}</tr>' for k in ID)
     Z = {'utok': 'útok', 'eso': 'eso', 'chyba': 'chyba', None: '?'}; cas = lambda f: '{}:{:02d}'.format(*divmod(round(f / FPS), 60))
-    zdroj = lambda r: Z[r['zdroj']] + (f' {e(J[r["autor"]])}' if r['autor'] else '') + (f' ({r["chyba"]})' if r['chyba'] else '')
+    zdroj = lambda r: Z[r['zdroj']] + (f' {e(J[r["autor"]])}' if r['autor'] else '') + (f' ({r["chyba"]})' if r['chyba'] else '') + (f' · {r["rychlost"]:.0f} km/h' if r['rychlost'] else '')
     vt = ''.join(f'<tr><td>{i}</td><td>{cas(r["zacatek"])}</td><td>{e(J[osoba(r["podani"], r["otoceno"])]) if r["podani"] else "?"}</td><td>{r["delka"]:.1f} s</td><td>{r["prelety"]}</td>'
                  f'<td>{"AB"[r["vitez"]] if r["vitez"] is not None else "neurčeno"}</td><td>{zdroj(r)}</td><td><b>{r["skore"][0]}:{r["skore"][1]}</b>{" · výměna stran" if r["zmena"] == "strany" else " · konec setu" if r["zmena"] else ""}</td></tr>' for i, r in enumerate(s['vymeny'], 1))
     def mapa(k):
@@ -139,6 +163,8 @@ def stranka(s, pol, J, nazev):
 <h2>Hráči celkem</h2><div class="w"><table><thead><tr><th></th><th>Doteky</th><th>Body</th><th>Chyby</th></tr></thead><tbody>{ct}</tbody></table></div>
 <p>Body jsou esa a body z útoku. Chyby jsou všechny dohromady, i třetí dotek, který nešel přes síť, a pokažená nahrávka, které v podrobné tabulce nejsou.</p>
 <h2>Hráči podrobně</h2><div class="w"><table class="g"><colgroup><col></colgroup>{sk_col}<thead><tr><th></th>{sk_nad}</tr><tr><th></th>{sk_pod}</tr></thead><tbody>{ht}</tbody></table></div>
+<h2>Rychlost míče</h2><div class="w"><table class="g"><colgroup><col></colgroup><colgroup span="3"></colgroup><colgroup span="3"></colgroup><thead><tr><th></th><th colspan="3" scope="colgroup">Podání</th><th colspan="3" scope="colgroup">Útok</th></tr><tr><th></th>{'<th scope="col">Změřeno</th><th scope="col">Průměr</th><th scope="col">Maximum</th>' * 2}</tr></thead><tbody>{rt}</tbody></table></div>
+<p>Rychlost za celý let od úderu k dalšímu doteku nebo dopadu, takže je nižší než hned po úderu. Útok je každý míč poslaný přes síť, i ulitý. Údery, u kterých není vidět konec letu, se neměří.</p>
 <h2>Postavení během výměn</h2><p>Hřiště shora: nahoře tým A, dole tým B, uprostřed síť. Počítá se jen čas od podání do konce výměny.</p><div class="h">{hm}</div>
 <h2>Průběh</h2><div class="w"><table><thead><tr><th>#</th><th>Čas</th><th>Podání</th><th>Délka</th><th>Přelety</th><th>Bod</th><th>Zdroj</th><th>Skóre</th></tr></thead><tbody>{vt}</tbody></table></div></main></html>'''
 
@@ -147,7 +173,7 @@ if __name__ == '__main__':
     jm = [x.split('=', 1) for x in a.jmena.split(',') if x]
     if any(len(x) < 2 or x[0] not in ID for x in jm): ap.error('--jmena má tvar A1=Petr,A2=Jan,B1=Karel,B2=Honza')
     J = {k: k for k in ID} | dict(jm); st = 'auto' if a.strany == 'auto' else [int(x) for x in (a.strany or '').split(',') if x]
-    d = json.load(open(a.udalosti, encoding='utf-8')); s = statistiky(d['surove'], st, d.get('skoky', ())); pol = polohy(pickle.load(open(a.players, 'rb')), s['vymeny'])
-    open(a.vystup, 'w', encoding='utf-8').write(stranka(s, pol, J, a.nazev))
-    json.dump({k: v for k, v in s.items()} | dict(jmena=J, metry={k: round(pol[k]['m'], 1) for k in ID}), open(os.path.splitext(a.vystup)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    print('sety', s['sety'], 'skóre', s['skore']); print(s['tymy']); [print(k, {c: v for c, v in s['hraci'][k].items() if v}, f"{pol[k]['m']:.0f} m, vidět {pol[k]['videt']}/{pol[k]['snimky']}") for k in ID]
+    d = json.load(open(a.udalosti, encoding='utf-8')); s = statistiky(d['surove'], st, d.get('skoky', ())); PL = pickle.load(open(a.players, 'rb')); pol = polohy(PL, s['vymeny']); ry = rychlosti(PL, s['vymeny'])
+    open(a.vystup, 'w', encoding='utf-8').write(stranka(s, pol, ry, J, a.nazev))
+    json.dump({k: v for k, v in s.items()} | dict(jmena=J, metry={k: round(pol[k]['m'], 1) for k in ID}, rychlost=ry), open(os.path.splitext(a.vystup)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('sety', s['sety'], 'skóre', s['skore']); print(s['tymy']); [print(k, {c: v for c, v in s['hraci'][k].items() if v}, f"{pol[k]['m']:.0f} m, vidět {pol[k]['videt']}/{pol[k]['snimky']}", ry[k]) for k in ID]
