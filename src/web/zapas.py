@@ -96,7 +96,7 @@ def data(s, PL, nazev):
     pol = {k: na_hriste(k, p['xy']) for k, p in polohy(PL, s['vymeny']).items()}; V, M = [], []
     for r in s['vymeny']:
         p = {k: na_hriste(k, o['xy']) for k, o in polohy(PL, [r]).items()}; doteky, dopad = mic(PL, r); M.append(slapano(p))
-        V.append({c: r[c] for c in ('podani', 'delka', 'prelety', 'vitez', 'skore', 'zdroj', 'autor', 'chyba', 'rychlost')} | dict(
+        V.append({c: r[c] for c in ('podani', 'delka', 'prelety', 'vitez', 'skore', 'zdroj', 'autor', 'chyba', 'rychlost', 'jistota', 'duvod')} | dict(
             cas=r['zacatek'] / FPS, doteky=doteky, hodnoceni=hodnoceni(r), kdo=[d['kdo'] for d in platne(r)[0]], dopad=dopad, stopy={k: stopy(k, q) for k, q in p.items()}, slapano=maska(M[-1])))
     t = {k: teplo(q) for k, q in pol.items() if len(q)}
     return {c: s[c] for c in ('skore', 'sety', 'jmena', 'tymy', 'hraci', 'metry', 'rychlost')} | dict(
