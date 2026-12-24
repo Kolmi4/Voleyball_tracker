@@ -32,8 +32,12 @@ def test_utok_ke_kamere():
     C = np.zeros((20, 2, 3)); C[:, 0] = (100, 100, 5); C[:, 1, 2] = -50; C[:15, 1] = np.c_[x, np.full(15, 45)]; ball_motion.SC = 1.0
     T, keep = ball_motion.track(C); assert keep[:15].all() and np.allclose(T[:15, :2], x)
 
+def test_median():
+    I = np.random.default_rng(1).integers(0, 256, (10, 6, 7, 3), np.uint8)
+    for n in (5, 6, 9, 10): assert np.array_equal(ball_motion.median(I[:n]), np.median(I[:n], axis=0))
+
 def test_za_carou():
-    assert za_carou([(3, .5), (2.6, -.1), (2, -.5)]) == (2.6, -.1) and za_carou([(1.3, -27), (3, 2)]) is None and za_carou([]) is None
+    assert za_carou([(3, .5), (2.6, -.1), (2, -.5)]) == (2.6, -.1) and za_carou([(2.6, -.02)]) == (2.6, -.1) and za_carou([(1.3, -27), (3, 2)]) is None and za_carou([]) is None
 
 def test_chybejici_snimek():
     try: nacti(os.path.join(tempfile.gettempdir(), 'neni_00001.jpg')); assert False

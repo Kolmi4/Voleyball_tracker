@@ -48,7 +48,7 @@ def gexp(y):
 
 def za_carou(Q):
     """První bod dráhy za koncovou čárou u kamery. Míč ve vzduchu se na písek promítá dál od kamery, než opravdu je, takže je za čárou jistě. Pod -3 m jde o míč nad obzorem."""
-    return next((q for q in Q if -3 < q[1] < 0), None)
+    return next(((q[0], min(q[1], -.1)) for q in Q if -3 < q[1] < 0), None)      # -0.1: zaokrouhlení nesmí z autu udělat čáru
 
 def flights(F, P):
     """Lety mezi zlomy: (začátek, konec, g na začátku, g na konci, rychlost na začátku a konci). Navazující paraboly se spojí."""

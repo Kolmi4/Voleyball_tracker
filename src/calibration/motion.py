@@ -7,16 +7,17 @@ FR, REF = 'data/frames/%05d.jpg', int(sys.argv[4]) if len(sys.argv) > 4 else 460
 A, B, OUT = (int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]) if len(sys.argv) > 3 else (240, 689, 'out/motion.npz')
 
 def feats(f):
-    g = nacti(FR % f, 0); s = g.shape[0] / 720; u = lambda v: round(v * s)      # rozměry níže jsou v 1280x720
+    g = nacti(FR % f, 0); k0 = min(1, 720 / g.shape[0]); s = g.shape[0] * k0 / 720; u = lambda v: round(v * s)      # rozměry níže jsou v 1280x720
+    if k0 < 1: g = cv2.resize(g, None, fx=k0, fy=k0, interpolation=cv2.INTER_AREA)      # 720p stačí, čára sedí stejně jako z 1080p
     m = np.full(g.shape, 255, np.uint8)
     x0, y0, x1, y1 = V['hraci']; m[u(y0):u(y1), u(x0):u(x1)] = 0              # oblast hráčů
     m[:, :u(60)] = 0; m[:u(180), :u(120)] = 0     # okraj / prst
     # polovina bodů z haly, polovina z písku, aby registrace nepreferovala jen strop
     out = []
-    for y0, y1, n in ((0, 380, 2500), (380, 720, 2500)):
-        mm = np.zeros_like(m); mm[u(y0):u(y1)] = m[u(y0):u(y1)]
-        k, d = cv2.SIFT_create(n, contrastThreshold=.01).detectAndCompute(g, mm)
-        out.append((np.float32([p.pt for p in k]), d))
+    for y0, y1 in ((0, 380), (380, 720)):
+        o = max(0, u(y0) - 32); mm = m[o:u(y1) + 32].copy(); mm[:u(y0) - o] = 0; mm[u(y1) - o:] = 0      # výřez, ne jen maska: SIFT vybírá nejsilnější body ještě před maskou
+        k, d = cv2.SIFT_create(1000, contrastThreshold=.01).detectAndCompute(g[o:u(y1) + 32], mm)
+        out.append((((np.float32([p.pt for p in k]).reshape(-1, 2) + (.5, o + .5)) / k0 - .5).astype(np.float32), d))
     return out
 
 def init():
@@ -45,7 +46,7 @@ def dopln(H):
 
 if __name__ == '__main__':
     nacti(FR % REF)                                                        # chybějící referenční snímek by v Pool běh zasekl
-    with Pool(4, init) as p: res = p.map(one, range(A, B + 1), chunksize=8)
+    with Pool(max(1, os.cpu_count() - 2), init) as p: res = p.map(one, range(A, B + 1), chunksize=8)
     H, chybi = dopln([r[0] for r in res]); q = np.array([r[1] for r in res])
     SC = nacti(FR % REF, 0).shape[0] / 720
     np.savez(OUT, H=H, q=q, start=A, ref=REF, scale=SC)      # scale = výška snímku / 720

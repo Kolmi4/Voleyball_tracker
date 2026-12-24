@@ -21,9 +21,16 @@ def disc(r):
     i = (d <= r).astype(np.float32); o = ((d > r + SC) & (d <= r * 1.7 + SC)).astype(np.float32)
     return i / i.sum(), o / o.sum()
 
+def median(I):
+    """Totéž co np.median(I, axis=0), asi 10x rychleji: třídění výměnami přes celé snímky."""
+    I = list(I); n = len(I)
+    for r in range(n):
+        for j in range(r % 2, n - 1, 2): I[j], I[j+1] = cv2.min(I[j], I[j+1]), cv2.max(I[j], I[j+1])
+    return (I[(n - 1) // 2].astype(np.float32) + I[n // 2]) / 2
+
 def cand(t):
     n = len(S); idx = [t + d for d in (-40, -32, -24, -16, -8, 8, 16, 24, 32, 40) if 0 <= t + d < n]
-    bg = np.median(S[idx], axis=0)
+    bg = median(S[i] for i in idx)
     k = 2 * round(SC) + 1; D = cv2.GaussianBlur(np.abs(S[t].astype(np.float32) - bg).max(2), (k, k), 0)
     D = np.minimum(D, 60)                         # kontrast nad 60 už nepřidává jistotu
     best = np.full(D.shape, -1e9, np.float32)
@@ -84,8 +91,12 @@ def demote(C, H, a, yolox):
 def run(motion, out, yolox):
     global S, SC
     z = np.load(motion); a = int(z['start']); H = z['H']; SC = float(z['scale'])
-    with Pool(4) as p: S = np.array(p.map(load, [(a + i, h) for i, h in enumerate(H)], chunksize=16))
-    with Pool(4) as p: C = np.array(p.map(cand, range(len(S)), chunksize=8), np.float64)
+    C, n = [], len(H)
+    with Pool(max(1, os.cpu_count() - 2)) as p:
+        for c in range(0, n, 400):                # po kusech s okrajem 40 snímků pro medián, aby se do paměti vešel i celý zápas
+            lo = max(0, c - 40); S = p.map(load, [(a + i, H[i]) for i in range(lo, min(n, c + 440))])
+            C += p.map(cand, range(c - lo, min(n, c + 400) - lo))
+    C = np.array(C, np.float64)
     np.save(out.replace('.pkl', '_cand.npy'), C)
     T, keep = track(demote(C, H, a, yolox))
     R = {}
