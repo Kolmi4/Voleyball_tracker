@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="cs" data-tema="tmavy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zápasy</title>
+<link rel="icon" href="data:,">
+<style>
+/* barvy, listy počitadla a písek jsou stejné jako na stránce zápasu */
+:root{
+  --plocha:#fafbfb; --zvednute:#eef1f2; --text:#15232d; --text2:#4b5962; --text3:#69757d; --linka:rgba(21,35,45,.12);
+  --sit:#f0ac14; --kul:#12384a; --a:#2b7497; --b:#c93440; --krouzek:#8d959a;
+  --m:calc(max(100svh, 600px) / 22); --krivka:cubic-bezier(.22,1,.36,1);
+}
+[data-tema=tmavy]{
+  --plocha:#141516; --zvednute:#1e2022; --text:#ececec; --text2:#a6aaad; --text3:#888e92; --linka:rgba(236,236,236,.12);
+  --sit:#f0b02a; --kul:#f7eedd; --a:#3f8fb4; --b:#d9505b;
+  color-scheme:dark;
+}
+.kurt{--pisek:#dcc598; --lajna:#c93440; --na-pisku:#2a2010; --na-pisku2:#57482c; --mic:#12384a}
+[data-tema=tmavy] .kurt{--pisek:#b3966a; --lajna:#c42f3b; --na-pisku:#1f170a; --na-pisku2:#3d2f17}
+*{box-sizing:border-box;margin:0}
+body{font:400 15px/22px Bahnschrift,"DIN Alternate","Barlow",system-ui,sans-serif;background:var(--plocha);color:var(--text)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--sit);outline-offset:2px;border-radius:12px}
+h1,h2{font-weight:500}
+.stranka{display:grid;grid-template-columns:minmax(0,1fr) calc(12*var(--m))}
+.seznam{padding:0 32px 64px 24px}
+.hlava{height:96px;padding:0 0 0 16px;display:flex;align-items:center;gap:12px}
+.hlava h1{font-size:28px;line-height:36px;margin-right:auto}
+.tlacitko{height:40px;padding:0 16px;border-radius:10px;background:var(--zvednute);color:var(--text2);transition:color .15s var(--krivka),background-color .15s var(--krivka)}
+.tlacitko:hover{color:var(--text)}
+.hlavni{background:var(--text);color:var(--plocha);font-weight:500}.hlavni:hover{color:var(--plocha);background:color-mix(in srgb,var(--text) 88%,var(--plocha))}
+h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
+
+/* řádek je zmenšený úvod zápasu: A nahoře, B dole, mezi nimi síť */
+.radek{display:grid;grid-template-columns:64px calc(20px + 32px*var(--cifer)) minmax(120px,220px) minmax(0,1fr);column-gap:24px;align-items:center;min-height:168px;padding:20px 16px;border-radius:16px;transition:background-color .15s var(--krivka)}
+.radek[aria-current=true]{background:var(--zvednute)}
+.cas{white-space:nowrap;align-self:center;color:var(--text2);line-height:20px}.cas b{display:block;font-size:18px;font-weight:500;color:var(--text);line-height:24px}
+.listy,.tymy{display:grid;gap:16px}
+.cislo{position:relative;height:56px;--list:#17506b;--pod:#0f3a4f}
+.cislo+.cislo{--list:#b5303b;--pod:#8a222b}
+.cislo b{position:absolute;inset:0;display:grid;place-items:center;padding-top:9px;border-radius:4px;background:var(--list);box-shadow:0 3px 0 -1px var(--pod);color:#fff;font-size:48px;line-height:47px;font-stretch:75%;font-weight:600;letter-spacing:-.02em}
+.cislo i{position:absolute;top:-5px;left:24%;width:6px;height:12px;margin-left:-3px;border:1.5px solid var(--krouzek);border-radius:50%;z-index:1}.cislo i+i{left:76%}
+.tymy{grid-auto-rows:56px;align-items:center;font-size:18px;color:var(--text2)}
+.tymy .vic{color:var(--text);font-weight:500}
+.prubeh{position:relative;height:128px;display:flex;align-items:center;padding:0 24px 0 16px}
+.prubeh::before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:var(--sit)}
+.prubeh::after{content:"";position:absolute;left:0;right:0;top:50%;height:20px;margin-top:-10px;border:solid var(--kul);border-width:0 6px;border-radius:3px}
+.prubeh span{flex:0 1 28px;height:100%;display:grid;grid-template-rows:1fr 1fr;justify-items:center}
+.prubeh span::before{content:"";width:min(16px,70%);height:32px;border-radius:4px;align-self:end;margin-bottom:10px;background:var(--a)}
+.prubeh .b::before{grid-row:2;align-self:start;margin:10px 0 0;background:var(--b)}
+
+/* nový zápas: prázdné listy čekají na první bod */
+.novy{border:1.5px dashed var(--linka);margin-bottom:8px;min-height:96px;padding:18px 16px;grid-template-columns:104px minmax(0,1fr) auto;column-gap:32px}
+.novy .listy{grid-template-columns:1fr 1fr;gap:8px}.novy .cislo{opacity:.55}
+.novy p{color:var(--text2);max-width:44ch}.novy strong{display:block;font-size:18px;line-height:28px;font-weight:500;color:var(--text)}
+.novy.nad{border-color:var(--sit);background:var(--zvednute)}
+.pracuje .prubeh::before{background:var(--linka)}
+.prubeh>em{position:absolute;left:0;top:50%;height:4px;margin-top:-2px;background:var(--sit)}
+.pracuje p{position:absolute;left:0;top:calc(50% + 20px);color:var(--text2)}.pracuje p+p{top:auto;bottom:calc(50% + 20px);color:var(--text);font-size:18px}
+
+.kurt{position:sticky;top:0;height:100svh;min-height:600px;overflow:hidden;background:var(--pisek);color:var(--na-pisku)}
+.pisek{position:absolute;background:var(--pisek) center/cover;background-blend-mode:hard-light}
+#out{inset:0}
+.vyrez{position:absolute;inset:0;margin:auto;aspect-ratio:12/22}
+#hriste{inset:calc(2.7/22*100%) calc(1.7/12*100%);-webkit-mask:linear-gradient(90deg,#0000,#000 4%,#000 96%,#0000),linear-gradient(#0000,#000 2%,#000 98%,#0000);-webkit-mask-composite:source-in;mask-composite:intersect}
+#rozslap{inset:0;visibility:hidden;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.kurt svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.kurt text{font-size:.46px;font-weight:600;text-anchor:middle;dominant-baseline:central;fill:var(--na-pisku);stroke:var(--pisek);stroke-width:.16px;paint-order:stroke}
+.popis{position:absolute;inset:20px 24px auto}.popis h2{font-size:18px;line-height:24px;color:var(--na-pisku);font-weight:500;padding:0}.popis p{font-size:14px;line-height:20px;color:var(--na-pisku2)}
+</style>
+</head>
+<body>
+<div class="stranka">
+  <main class="seznam">
+    <header class="hlava"><h1>Zápasy</h1><button class="tlacitko" id="tema"></button></header>
+    <div id="seznam"></div>
+  </main>
+  <aside class="kurt" aria-label="Kurt shora"><div class="pisek" id="out"></div><div class="vyrez"><div class="pisek" id="hriste"></div><div class="pisek" id="rozslap"></div></div><div id="kresba"></div></aside>
+</div>
+<script>
+const D = /*DATA*/null
+const $ = q => document.querySelector(q), Z = D.zapasy
+const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`)
+const tvar = (n, j, d, p) => `${n} ${n === 1 ? j : n > 1 && n < 5 ? d : p}`
+const kdy = z => z.cas ? z.cas.slice(11, 16) : z.nazev.replace('Zápas ', '')
+const doba = t => t === null ? '' : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} min`
+const den = c => !c ? 'Bez data' : new Date(c).toLocaleDateString('cs', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const cifer = Math.max(1, ...Z.flatMap(z => z.skore).map(n => String(n).length))
+const listy = S => `<div class="listy">${S.map(n => `<div class="cislo"><i></i><i></i><b>${n}</b></div>`).join('')}</div>`
+const jmena = z => ['A', 'B'].map((p, t) => `<div${z.hotovo === undefined && z.skore[t] > z.skore[1 - t] ? ' class="vic"' : ''}>${esc(z.jmena[p + 1])} a ${esc(z.jmena[p + 2])}</div>`).join('')
+
+function radek(z, i) {
+  const pracuje = z.hotovo !== undefined
+  return `<a class="radek${pracuje ? ' pracuje' : ''}" ${pracuje ? '' : `href="${esc(z.odkaz)}"`} data-i="${i}" aria-label="Zápas ${kdy(z)}, ${pracuje ? 'zpracovává se' : z.skore.join(':')}">
+    <div class="cas"><b>${kdy(z)}</b>${doba(z.delka)}</div>${listy(pracuje ? ['', ''] : z.skore)}<div class="tymy">${jmena(z)}</div>
+    <div class="prubeh" aria-hidden="true">${pracuje ? `<em style="width:${z.hotovo}%"></em><p>Zbývá asi ${z.zbyva} min</p><p>Zpracovává se, ${z.hotovo} %</p>` : z.body.map(b => b === null ? '' : `<span class="${'ab'[b]}"></span>`).join('')}</div></a>`
+}
+function seznam() {
+  let d = ''
+  $('#seznam').innerHTML = `<div class="radek novy">${listy(['', ''])}<p><strong>Nový zápas</strong><span>Přetáhněte sem video z kamery za koncovou čarou.</span></p><label class="tlacitko hlavni" style="display:grid;place-items:center;cursor:pointer">Vybrat video<input type="file" accept="video/*" hidden></label></div>` +
+    Z.map((z, i) => (den(z.cas) === d ? '' : `<h2>${d = den(z.cas)}</h2>`) + radek(z, i)).join('') + (D.chyby?.length ? `<h2>Nepodařilo se načíst: ${D.chyby.map(esc).join(', ')}</h2>` : '')
+}
+// kurt vpravo patří zápasu, na kterém je myš
+function kurt(i) {
+  const z = Z[i], r = $('#rozslap').style
+  document.querySelectorAll('[data-i]').forEach(x => x.setAttribute('aria-current', +x.dataset.i === i))
+  r.webkitMaskImage = r.maskImage = `url(${z.slapano})`; r.visibility = z.hotovo === undefined ? 'visible' : 'hidden'
+  const kriz = z.dopady.map(d => d ? `<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" transform="translate(${d})" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>` : '').join('')
+  $('#kresba').innerHTML = `<svg viewBox="-2 -3 12 22" role="img" aria-label="Kde se v zápase hrálo a kam padal míč"><rect width="8" height="16" fill="none" stroke="var(--lajna)" stroke-width=".09"/><path d="M-1 8H9" stroke="var(--sit)" stroke-width=".15"/><circle cx="-1" cy="8" r=".2" fill="var(--mic)"/><circle cx="9" cy="8" r=".2" fill="var(--mic)"/>
+    ${z.hotovo === undefined ? kriz + Object.entries(z.stred).map(([k, [x, y]]) => `<text x="${x}" y="${y}">${esc(z.jmena[k])}</text>`).join('') : ''}</svg>
+    <div class="popis"><h2>Zápas ${z.cas ? 'v ' : ''}${kdy(z)}</h2><p>${z.hotovo === undefined ? `${tvar(z.body.length, 'výměna', 'výměny', 'výměn')}, křížky jsou viděné dopady míče` : 'Kurt se rozšlape, až bude zápas hotový'}</p></div>`
+}
+let ulozeno; try { ulozeno = localStorage.tema } catch {}      // obě stránky mají stejný vzhled, v otevřeném souboru úložiště být nemusí
+const tema = t => { try { localStorage.tema = t } catch {} document.documentElement.dataset.tema = t; $('#tema').textContent = t === 'tmavy' ? 'Světlý vzhled' : 'Tmavý vzhled' }
+
+for (const k in D.pisky) $('#' + k).style.backgroundImage = `url(${D.pisky[k]})`
+document.documentElement.style.setProperty('--cifer', cifer)
+seznam(); if (Z.length) kurt(0); tema(ulozeno === 'svetly' ? 'svetly' : 'tmavy')
+$('#tema').addEventListener('click', () => tema(document.documentElement.dataset.tema === 'tmavy' ? 'svetly' : 'tmavy'))
+for (const u of ['mouseover', 'focusin']) $('#seznam').addEventListener(u, e => { const x = e.target.closest('[data-i]'); if (x && x.ariaCurrent !== 'true') kurt(+x.dataset.i) })
+// vybrané video zatím jen ukáže, že na něj stránka čeká; dál přijde označení rohů
+const novy = $('.novy'), prijmi = f => { if (f) novy.querySelector('p span').textContent = `${f.name}: dál přijde označení rohů kurtu, ta obrazovka ještě není.` }
+novy.querySelector('input').addEventListener('change', e => prijmi(e.target.files[0]))
+addEventListener('dragover', e => { e.preventDefault(); novy.classList.add('nad') })
+addEventListener('dragleave', e => { if (!e.relatedTarget) novy.classList.remove('nad') })
+addEventListener('drop', e => { e.preventDefault(); novy.classList.remove('nad'); prijmi(e.dataTransfer.files[0]) })
+</script>
+</body>
+</html>
