@@ -36,12 +36,14 @@ def mic(PL, r):
 
 def hodnoceni(r):
     """Ke každému doteku [co to bylo, jak dopadl]. Zkažený je právě ten, který statistiky počítají jako chybu, a tou vždycky výměna končí.
+    U ručně opraveného bodu se neví, jak poslední dotek dopadl, je tam None.
     Neubráněný: hráč na míč po útoku soupeře sáhl, ale bod padl. Podle zadání to chyba není."""
     D, N, _ = platne(r); A, zdroj, _ = rozbor(r); z = bool(r['podani']); out = []; konci = [c for k, c in A if D and k == D[-1]['kdo']]
     for i, d in enumerate(D):
         posl = i == len(D) - 1; pres = konci.count('utok') and D[-1]['kdo'][0] == r['bod'] or 'utok_chyby' in konci if posl else D[i+1]['kdo'][0] != d['kdo'][0]
         typ = 'podání' if z and not i else 'útok' if pres else 'příjem' if z and i == 1 else 'nahrávka' if N[i] == 2 else 'obrana' if N[i] == 1 else 'třetí dotek'
         out.append([typ, 'ok' if not posl else 'zkazeny' if any(c.endswith('_chyby') for c in konci) else 'neubraneny' if zdroj == 'utok' and r['bod'] != d['kdo'][0] else 'ok'])
+    if out and r.get('rucne'): out[-1][1] = None
     return out
 
 def teplo(xy):
@@ -95,9 +97,10 @@ def maska(a):
 def data(s, PL, nazev):
     pol = {k: na_hriste(k, p['xy']) for k, p in polohy(PL, s['vymeny']).items()}; V, M = [], []
     for r in s['vymeny']:
-        p = {k: na_hriste(k, o['xy']) for k, o in polohy(PL, [r]).items()}; doteky, dopad = mic(PL, r); M.append(slapano(p))
+        p = {k: na_hriste(k, o['xy']) for k, o in polohy(PL, [r]).items()}; (doteky, dopad), h = mic(PL, r), hodnoceni(r); M.append(slapano(p))
         V.append({c: r[c] for c in ('podani', 'delka', 'prelety', 'vitez', 'skore', 'zdroj', 'autor', 'chyba', 'rychlost', 'jistota', 'duvod')} | dict(
-            cas=r['zacatek'] / FPS, doteky=doteky, hodnoceni=hodnoceni(r), kdo=[d['kdo'] for d in platne(r)[0]], dopad=dopad, stopy={k: stopy(k, q) for k, q in p.items()}, slapano=maska(M[-1])))
+            snimek=r.get('snimek', r['zacatek']), rucne=r.get('rucne'), pridany='po' in r, puvodni=(q := r.get('puvodni')) and {c: q[c] for c in ('vitez', 'zdroj', 'autor', 'chyba', 'rychlost')} | dict(hodnoceni=hodnoceni(q)),
+            cas=r['zacatek'] / FPS, doteky=doteky, hodnoceni=h, primo=bool(dopad and h and h[-1][0] == 'útok'), kdo=[d['kdo'] for d in platne(r)[0]], dopad=dopad, stopy={k: stopy(k, q) for k, q in p.items()}, slapano=maska(M[-1])))
     t = {k: teplo(q) for k, q in pol.items() if len(q)}
     return {c: s[c] for c in ('skore', 'sety', 'jmena', 'tymy', 'hraci', 'metry', 'rychlost')} | dict(
         nazev=nazev, pisky=pisky(), slapano=maska(cely_zapas(M)), vymeny=V, teplo={k: v[0] for k, v in t.items()}, vrchol={k: v[1] for k, v in t.items()}, stred={k: np.round(np.median(q, 0), 1).tolist() if len(q) else None for k, q in pol.items()})

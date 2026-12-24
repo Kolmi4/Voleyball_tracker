@@ -108,10 +108,10 @@ function kurt(i) {
   const z = Z[i], r = $('#rozslap').style
   document.querySelectorAll('[data-i]').forEach(x => x.setAttribute('aria-current', +x.dataset.i === i))
   r.webkitMaskImage = r.maskImage = `url(${z.slapano})`; r.visibility = z.hotovo === undefined ? 'visible' : 'hidden'
-  const kriz = z.dopady.map(d => d ? `<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" transform="translate(${d})" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>` : '').join('')
+  const kriz = z.dopady.map(d => `<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" transform="translate(${d})" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>`).join('')
   $('#kresba').innerHTML = `<svg viewBox="-2 -3 12 22" role="img" aria-label="Kde se v zápase hrálo a kam padal míč"><rect width="8" height="16" fill="none" stroke="var(--lajna)" stroke-width=".09"/><path d="M-1 8H9" stroke="var(--sit)" stroke-width=".15"/><circle cx="-1" cy="8" r=".2" fill="var(--mic)"/><circle cx="9" cy="8" r=".2" fill="var(--mic)"/>
     ${z.hotovo === undefined ? kriz + Object.entries(z.stred).map(([k, [x, y]]) => `<text x="${x}" y="${y}">${esc(z.jmena[k])}</text>`).join('') : ''}</svg>
-    <div class="popis"><h2>Zápas ${z.cas ? 'v ' : ''}${kdy(z)}</h2><p>${z.hotovo === undefined ? `${tvar(z.body.length, 'výměna', 'výměny', 'výměn')}, křížky jsou viděné dopady míče` : 'Kurt se rozšlape, až bude zápas hotový'}</p></div>`
+    <div class="popis"><h2>Zápas ${z.cas ? 'v ' : ''}${kdy(z)}</h2><p>${z.hotovo === undefined ? `${tvar(z.body.length, 'výměna', 'výměny', 'výměn')}, ${z.dopady.length ? 'křížky jsou dopady přímo z útoku' : 'žádný dopad přímo z útoku'}` : 'Kurt se rozšlape, až bude zápas hotový'}</p></div>`
 }
 let ulozeno; try { ulozeno = localStorage.tema } catch {}      // obě stránky mají stejný vzhled, v otevřeném souboru úložiště být nemusí
 const tema = t => { try { localStorage.tema = t } catch {} document.documentElement.dataset.tema = t; $('#tema').textContent = t === 'tmavy' ? 'Světlý vzhled' : 'Tmavý vzhled' }
