@@ -1,13 +1,13 @@
 """Pohyb kamery: homografie každého snímku na referenční snímek (SIFT + RANSAC).
 Každý snímek se registruje přímo na referenci, takže se nehromadí drift."""
-import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, nacti
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import JADRA, V, nacti
 import numpy as np, cv2
 from multiprocessing import Pool
 FR, REF = 'data/frames/%05d.jpg', int(sys.argv[4]) if len(sys.argv) > 4 else 460
 A, B, OUT = (int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]) if len(sys.argv) > 3 else (240, 689, 'out/motion.npz')
 
-def feats(f):
-    g = nacti(FR % f, 0); k0 = min(1, 720 / g.shape[0]); s = g.shape[0] * k0 / 720; u = lambda v: round(v * s)      # rozměry níže jsou v 1280x720
+def feats(snimek):
+    g = nacti(snimek, 0); k0 = min(1, 720 / g.shape[0]); s = g.shape[0] * k0 / 720; u = lambda v: round(v * s)      # rozměry níže jsou v 1280x720
     if k0 < 1: g = cv2.resize(g, None, fx=k0, fy=k0, interpolation=cv2.INTER_AREA)      # 720p stačí, čára sedí stejně jako z 1080p
     m = np.full(g.shape, 255, np.uint8)
     x0, y0, x1, y1 = V['hraci']; m[u(y0):u(y1), u(x0):u(x1)] = 0              # oblast hráčů
@@ -20,12 +20,12 @@ def feats(f):
         out.append((((np.float32([p.pt for p in k]).reshape(-1, 2) + (.5, o + .5)) / k0 - .5).astype(np.float32), d))
     return out
 
-def init():
-    global R, SC; cv2.setNumThreads(1); R = feats(REF); SC = nacti(FR % REF, 0).shape[0] / 720
+def init(ref):
+    global R, SC; cv2.setNumThreads(1); R = feats(ref); SC = nacti(ref, 0).shape[0] / 720
 
-def one(f):
+def one(snimek):
     src, dst = [], []
-    for (p, d), (q, e) in zip(feats(f), R):
+    for (p, d), (q, e) in zip(feats(snimek), R):
         if d is None or e is None or len(e) < 2: continue
         for m in cv2.BFMatcher().knnMatch(d, e, k=2):
             if m[0].distance < .75 * m[1].distance:
@@ -46,7 +46,7 @@ def dopln(H):
 
 if __name__ == '__main__':
     nacti(FR % REF)                                                        # chybějící referenční snímek by v Pool běh zasekl
-    with Pool(max(1, os.cpu_count() - 2), init) as p: res = p.map(one, range(A, B + 1), chunksize=8)
+    with Pool(JADRA, init, (FR % REF,)) as p: res = p.map(one, [FR % f for f in range(A, B + 1)], chunksize=8)
     H, chybi = dopln([r[0] for r in res]); q = np.array([r[1] for r in res])
     SC = nacti(FR % REF, 0).shape[0] / 720
     np.savez(OUT, H=H, q=q, start=A, ref=REF, scale=SC)      # scale = výška snímku / 720

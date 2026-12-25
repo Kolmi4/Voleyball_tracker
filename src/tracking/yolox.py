@@ -1,4 +1,4 @@
-"""Obecný detektor YOLOX-m (COCO, Apache-2.0) na dvou čtvercových výřezech (viz zaber.py, v jednotkách 1280x720) převedených na 640.
+"""Obecný detektor YOLOX-m (COCO, Apache-2.0) na výřezech (viz zaber.py, v jednotkách 1280x720) převedených na 640.
 Ukládá osoby a 'sports ball' v souřadnicích snímku."""
 import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, nacti
 import cv2, numpy as np, onnxruntime as ort, pickle
@@ -21,15 +21,20 @@ def session(path='weights/yolox_m.onnx'):
     return ses
 
 def detect(ses, im, tiles=TILES):
-    out = []; s = im.shape[0] / 720; n = round(V['strana'] * s); q = n / 640
-    for x0, y0 in tiles:
-        x0, y0 = round(x0 * s), round(y0 * s)
-        t = cv2.resize(im[y0:y0+n, x0:x0+n], (640, 640), interpolation=cv2.INTER_CUBIC if n < 640 else cv2.INTER_AREA)
+    out = []; s = im.shape[0] / 720
+    for x0, y0, *vlastni in tiles:
+        n = round((vlastni or [V['strana']])[0] * s) or max(im.shape[:2]); q = n / 640
+        x0, y0 = (max(0, min(round(v * s), m - n)) for v, m in ((x0, im.shape[1]), (y0, im.shape[0])))
+        v = im[y0:y0+n, x0:x0+n]; h, w = (round(m / q) for m in v.shape[:2]); t = np.full((640, 640, 3), 114, np.uint8)      # co ze čtverce přečnívá mimo snímek, zůstane šedé
+        t[:h, :w] = cv2.resize(v, (w, h), interpolation=cv2.INTER_CUBIC if n < 640 else cv2.INTER_AREA)
         o = ses.run(None, {ses.get_inputs()[0].name: t.transpose(2, 0, 1)[None].astype(np.float32)})[0][0]
         c = (o[:, :2] + G) * ST * q + (x0, y0); wh = np.exp(o[:, 2:4]) * ST * q
         for cls, th in ((0, .15), (32, .05)):
-            if cls == 0 and y0 == 0: continue        # horní výřez uřezává nohy bližším hráčům
+            if cls == 32 and vlastni == [0]: continue        # v celém snímku je míč moc malý a pletly by se míče mimo kurt
             sc = o[:, 4] * o[:, 5 + cls]; k = sc > th
+            if cls == 0 and vlastni:                         # z výřezu jen osoby, které okraj neuřízl; ty ostatní jsou v celém snímku
+                for i, (lo, m) in enumerate(((x0, im.shape[1]), (y0, im.shape[0]))): k &= ((c[:, i] - wh[:, i] / 2 > lo + 10 * s) | (lo == 0)) & ((c[:, i] + wh[:, i] / 2 < lo + n - 10 * s) | (lo + n >= m))
+            elif cls == 0 and y0 == 0: continue              # horní výřez uřezává nohy bližším hráčům
             out += [(cls, *b) for b in np.hstack([c[k] - wh[k] / 2, wh[k], sc[k, None]])]
     res = []
     for cls in (0, 32):

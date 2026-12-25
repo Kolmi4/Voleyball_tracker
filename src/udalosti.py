@@ -55,7 +55,7 @@ def flights(F, P):
     L = []
     for i, j, k in segments(F, P):
         g, n = 2 * k[2][1], F[j] - F[i]
-        if not .2 < g < 2.2 or n < 5: continue                     # držený míč, chycení, šum
+        if not .2 < g < 4 or n < 5: continue                       # držený míč, chycení, šum; prudký útok ke kameře má v obraze přes 2
         v0, v1 = k[1], k[1] + 2 * k[2] * n
         if L and F[i] - L[-1]['b'] <= 6:
             t = (F[i] - L[-1]['b']) / 2; a = L[-1]
@@ -189,7 +189,10 @@ def vitezove(R, strany=(), konce=()):
         O.append(r)
     return O[::-1]
 
+def vysledek(motion, ball, players):
+    ev, _ = analyze(motion, ball, players); U = useky(ev, int(np.load(motion)['start'])); return dict(udalosti=ev, vymeny=vitezove(U), surove=U)
+
 if __name__ == '__main__':
-    ev, L = analyze(*sys.argv[1:4]); U = useky(ev, int(np.load(sys.argv[1])['start'])); R = vitezove(U); json.dump(dict(udalosti=ev, vymeny=R, surove=U), open(sys.argv[4], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    for e in ev: print(e)
-    for r in R: print('výměna', r)
+    d = vysledek(*sys.argv[1:4]); json.dump(d, open(sys.argv[4], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    for e in d['udalosti']: print(e)
+    for r in d['vymeny']: print('výměna', r)

@@ -2,19 +2,19 @@
 1) snímky stabilizované do reference, 2) rozdíl proti mediánu okolních snímků,
 3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
 5) vyřazení bodů, které neleží na lokální parabole."""
-import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, nacti
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import JADRA, V, nacti
 import cv2, numpy as np, pickle
 from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
 X0, Y0, W, HH = V['mic']      # výřez; všechny rozměry v 1280x720, SC je převádí na skutečné rozlišení
 SC = 1.0
-K = 8
+K = 16      # nehybné ostré hrany v pozadí umí zabrat i šest míst, s osmi se skutečný míč někdy nevešel
 VMAX = 80      # nejvyšší běžná rychlost míče na snímek v 1280x720; těsně u kamery má prudký útok přes 70
 ODCH = .2      # povolená odchylka od paraboly jako podíl rychlosti: míč letící ke kameře se v obraze zvětšuje a zrychluje
 
 def load(a):
-    f, H = a
+    snimek, H = a
     T = np.float64([[1, 0, -X0 * SC], [0, 1, -Y0 * SC], [0, 0, 1]])
-    return cv2.warpPerspective(nacti(f'data/frames/{f:05d}.jpg'), T @ H, (round(W * SC), round(HH * SC)), borderMode=cv2.BORDER_REPLICATE)
+    return cv2.warpPerspective(nacti(snimek), T @ H, (round(W * SC), round(HH * SC)), borderMode=cv2.BORDER_REPLICATE)
 
 def disc(r):
     r *= SC; n = int(r * 1.8 + SC); y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
@@ -88,15 +88,19 @@ def demote(C, H, a, yolox):
         if v[i-1] and v[i+1] and not v[i] and np.hypot(*(E[i+1, 0, :2] - m)) < VMAX * SC and not ((np.linalg.norm(C[i, :, :2] - m, axis=1) < 15 * SC) & (C[i, :, 2] > 0)).any(): E[i, 0] = (*m, 10)
     return np.concatenate([C, E], 1)
 
+def kandidati(snimky, H, od, do):
+    """Kandidáti snímků od-do (bez do). Okolo má být v seznamu 40 snímků navíc pro medián."""
+    global S
+    with Pool(JADRA) as p: S = p.map(load, zip(snimky, H)); return p.map(cand, range(od, do))
+
 def run(motion, out, yolox):
-    global S, SC
-    z = np.load(motion); a = int(z['start']); H = z['H']; SC = float(z['scale'])
-    C, n = [], len(H)
-    with Pool(max(1, os.cpu_count() - 2)) as p:
-        for c in range(0, n, 400):                # po kusech s okrajem 40 snímků pro medián, aby se do paměti vešel i celý zápas
-            lo = max(0, c - 40); S = p.map(load, [(a + i, H[i]) for i in range(lo, min(n, c + 440))])
-            C += p.map(cand, range(c - lo, min(n, c + 400) - lo))
-    C = np.array(C, np.float64)
+    global SC
+    z = np.load(motion); a = int(z['start']); H = z['H']; SC = float(z['scale']); C, n = [], len(H)
+    for c in range(0, n, 400):                    # po kusech, aby se do paměti vešel i celý zápas
+        lo, hi, do = max(0, c - 40), min(n, c + 440), min(n, c + 400); C += kandidati([f'data/frames/{a + i:05d}.jpg' for i in range(lo, hi)], H[lo:hi], c - lo, do - lo)
+    draha(np.array(C, np.float64), H, a, out, yolox)
+
+def draha(C, H, a, out, yolox):
     np.save(out.replace('.pkl', '_cand.npy'), C)
     T, keep = track(demote(C, H, a, yolox))
     R = {}

@@ -45,14 +45,11 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 - Úplně přehlédnutá výměna posune skóre o bod. V prostředí proto bude tlačítko +1 / -1.
 
 ## Rychlost teď
-Měřeno na stolním počítači s GTX 1660, celé IMG_8861 (61,7 s záznamu, 1080p, 30 snímků/s), bez rozdělení videa na snímky:
+Celý zápas jedním příkazem (`src/zpracuj.py`) na stolním počítači s GTX 1660, 1080p, 30 snímků/s. Běží s nízkou prioritou a nejvýš na čtyřech jádrech, aby šel počítač dál používat.
 
-| Krok | Čas |
-|---|---|
-| Pohyb kamery a detekce hráčů a míče (běží souběžně) | 189 s, z toho pohyb kamery 143 s |
-| Dráha míče a hráči (běží souběžně) | 125 s |
-| Události a skoky | 11 s |
-| Celkem | 325 s, asi 5× pomaleji než skutečný čas (před zrychlením 977 s) |
+- IMG_8862 (47,8 s záznamu): 431 s, tedy asi 9 minut na minutu záznamu.
+- Zápas na 45 minut vychází zhruba na 7 hodin, z toho poslední část (hráči, události) asi 25 minut. Dopočítáno z krátkých videí, celý zápas ještě neběžel.
+- Bez omezení na čtyři jádra trvalo IMG_8861 (61,7 s záznamu) ve starší verzi 325 s, asi 5× pomaleji než skutečný čas.
 
 Na IMG_8860 tvořily výměny asi pětinu záznamu, takže na dopočítání zbývají pauzy.
 
@@ -65,7 +62,7 @@ Na IMG_8860 tvořily výměny asi pětinu záznamu, takže na dopočítání zb�
 ## Natáčení
 - Stativ, během zápasu nehýbat a nezoomovat. Pevná kamera ušetří skoro celý výpočet pohybu kamery.
 - V záběru celý kurt a místo za bližší koncovou čarou, aby byl vidět podávající.
-- 1080p, aspoň 30 snímků/s (60 je pro míč lepší), celý zápas bez střihu.
+- 1080p, 30 snímků/s, celý zápas bez střihu. 60 a 120 výpočet umí taky, ale bere z nich jen 30 snímků za sekundu, takže přesnosti nepomůžou.
 - Zapsat si konečné skóre setů, slouží jako kontrola.
 
 ## Notebook u kurtu
