@@ -135,7 +135,7 @@ let jiste = null, potiz = null, casovac      // zápas, u kterého se čeká na 
 function vypocet(z) {
   const jiny = Z.find(y => y !== z && y.stav === 'bezi'), tl = (co, t, h) => `<button class="tlacitko${h ? ' hlavni' : ''}" data-co="${co}">${t}</button>`, rohy = tl('rohy', 'Upravit rohy'), ne = potiz === z.zapas && 'Nepovedlo se to, zkuste to znovu'
   if (z.stav === 'bezi') return [`Počítá se, ${z.hotovo} %`, ne || (jiste === z.zapas ? 'Příště by začal od začátku' : z.zbyva === null ? 'Odhad času bude za chvíli' : `Zbývá asi ${dlouho(z.zbyva)}`), tl('zastavit', jiste === z.zapas ? 'Opravdu zastavit' : 'Zastavit')]
-  const [n, p, t] = { ceka: ['Čeká na výpočet', `Zabere asi ${dlouho(z.delka * 1.5 / 60)}`, 'Spočítat zápas'], chyba: ['Výpočet se nepovedl', z.chyba, 'Zkusit znovu'], preruseno: ['Výpočet se přerušil', 'Začne znovu od začátku', 'Spočítat znovu'] }[z.stav]      // minuta záznamu se počítá nejvýš asi minutu a půl
+  const [n, p, t] = { ceka: ['Čeká na výpočet', `Zabere asi ${dlouho(z.delka * 1.3 / 60)}`, 'Spočítat zápas'], chyba: ['Výpočet se nepovedl', z.chyba, 'Zkusit znovu'], preruseno: ['Výpočet se přerušil', 'Začne znovu od začátku', 'Spočítat znovu'] }[z.stav]      // minuta záznamu se počítá 1 až 1,3 minuty
   return jiny ? [n, `Spustit půjde, až doběhne zápas ${kdy(jiny)}`, rohy] : [n, ne || p, tl('spocitat', t, true) + rohy]
 }
 function radek(z, i) {
