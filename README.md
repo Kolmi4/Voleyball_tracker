@@ -19,10 +19,11 @@ Srovnání s ručně zadanými hodnotami proti ručnímu zápisu:
 | Doteky | 22/22 | 22/22 | 16/16 | 16/16 | 15/17 | 15/17 |
 | Správný hráč | 22/22 | 22/22 | 16/16 | 16/16 | 15/17 | 15/17 |
 | Výměny a vítěz | 3/3 | 3/3 | 1/1 | 1/1 | 7/7 | 7/7 |
-| Nalezený míč | 178/188 | 178/188 | 98/103 | 99/103 | bez zápisu | bez zápisu |
+| Nalezený míč | 178/188 | 179/188 | 98/103 | 99/103 | bez zápisu | bez zápisu |
 
 - Doteky navíc uvnitř výměn: na IMG_8860 tři ručně i z rohů, na IMG_8862 taky, na IMG_8861 žádný.
-- Rohy posunuté náhodně o 1 až 2 body: na IMG_8861 (20 pokusů) a IMG_8862 (12) se nezměnilo nic, na IMG_8860 (12) se jednou spletl hráč u jednoho doteku.
+- Hráči se hledají na každém třetím snímku a míč detektorem jen tam, kde ho samotný pohyb nemá jistý (12 až 35 % snímků). Proti dřívější pomalé verzi se výsledek v tabulce nezhoršil.
+- Rohy posunuté náhodně o 1 až 2 body (měřeno na pomalé verzi, na zrychlené ještě ne): na IMG_8861 (20 pokusů) a IMG_8862 (12) se nezměnilo nic, na IMG_8860 (12) se jednou spletl hráč u jednoho doteku.
 - Násobky v `z_rohu` jsou ověřené jen na těchto třech videích, která jsou natočená ze stejné vzdálenosti. Při jiném postavení kamery výsledek zkontrolovat.
 
 ## Fáze 0: ověření na IMG_8861 (snímky 240-689, 15 s)
@@ -121,7 +122,7 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Přelety se od revize kódu měří mírněji: nenalezený dotek mezi dvěma správnými už přelet nekazí. Stejný výstup na IMG_8860 pak dá 7/9, navíc 0.
 - Slepý test na celém IMG_8861 (0–1848, zápis hotový před spuštěním, kód `b9a4acd`): doteky 22/22, hráč 21/22, výměny 3/3, podávající 3/3, vítěz 2/3. Nových je z toho jen 4 doteků a 1 celá výměna, ty byly správně všechny.
 - Po opravách podle tohoto testu (už není nezávislý): hráč 22/22, vítěz 3/3, míč 139/148 místo 136/148. Dráha míče počítá s tím, že u kamery je v obraze rychlejší, a míč za koncovou čárou u kamery je aut.
-- Známé omezení: při pohybu kamery mezi výměnami se vyrovnání řídí pozadím a koncová čára u kamery ujede (v IMG_8861 o 24 až 35 px z 720). Pomůže stativ.
+- Pohyb kamery se počítá zvlášť podle zdi a podle písku. Dřív se řídil pozadím a koncová čára u kamery ujela (v IMG_8861 o 24 až 35 px z 720), teď na kontrolním snímku 1620 sedí do 2,2 px.
 - Vzdálený jistý hráč se v `players.py` přiřazuje schválně levněji než výpadek. S dražší cenou vyjde na IMG_8860 hráč 14/17 a vítěz 6/7.
 
 ## Skóre a statistiky

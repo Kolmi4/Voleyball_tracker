@@ -1,6 +1,6 @@
 """Sledování 4 hráčů: poloha nohou v metrech na kurtu, 2 stopy na každé půlce, přiřazení podle předpovědi polohy.
 Kurt: x 0-8 m, y 0 (bližší koncová čára) - 16 m, síť y=8."""
-import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, zem
 import cv2, numpy as np, pickle
 from itertools import permutations
 REFC = np.float32(V['roh'])
@@ -21,9 +21,19 @@ def bez_casti(l):
     pl = lambda a: a[2] * a[3]
     return [d for d in l if not any(pl(o[1]) > pl(d[1]) and pr(d[1], o[1]) > .8 * pl(d[1]) for o in l)]
 
+def dopln_osoby(D, X, H, k, od, do):
+    """Osoby se hledají jen na každém k-tém snímku, ostatní snímky od-do (bez do) je dostanou z nejbližšího takového, posunuté podle pohybu kamery. X = vzhled osob podle rámečku."""
+    for f in range(od, do):
+        g = min(k * round(f / k), k * ((len(H) - 1) // k))
+        if f == g: continue
+        M = np.linalg.inv(H[f]) @ H[g]; D[f], X[f] = [], {}
+        for c, x, y, w, h, s in D[g]:
+            u, v = cv2.perspectiveTransform(np.float64([[[x + w/2, y + h]]]), M)[0, 0]; b = (u - w/2, v - h, w, h, s); D[f].append((c, *b))
+            if (x, y, w, h, s) in X[g]: X[f][b] = X[g][x, y, w, h, s]
+
 def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M=G):
     z = np.load(motion); SC = float(z['scale']); M = M @ np.diag([1/SC, 1/SC, 1]); a = int(z['start']); det = pickle.load(open(yolox, 'rb')); R = {}; tr = {}; vel = {}; seen = {}; ht = {}
-    for i, h in enumerate(z['H']):
+    for i, h in enumerate(zem(z)):
         P = M @ h; L = na_kurtu(det[a + i], P, SC)
         R[a + i] = {}
         # jistý hráč uvnitř kurtu se nezahazuje, i když je daleko od obou stop; kdo to je, rozhodne identita.py

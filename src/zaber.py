@@ -29,8 +29,13 @@ def z_rohu(roh):
 _z = os.environ.get('ZABER', 'IMG_8861')
 V = z_rohu(json.load(open(_z, encoding='utf-8'))['roh']) if _z.endswith('.json') else ZABERY[_z]
 
+def zem(z):
+    """Srovnání podle písku z motion.npz, starší soubory mají jen jedno společné."""
+    return z['Hz'] if 'Hz' in z.files else z['H']
+
 def nacti(cesta, *a):
-    """Snímek z disku, nebo z JPEG v paměti. cv2.imread u chybějícího souboru vrací None, tady se řekne, který chybí."""
+    """Snímek z disku, z JPEG v paměti, nebo už rozbalený z ffmpeg (yuv420p). cv2.imread u chybějícího souboru vrací None, tady se řekne, který chybí."""
+    if isinstance(cesta, np.ndarray): return cesta[:len(cesta) * 2 // 3] if a else cv2.cvtColor(cesta, cv2.COLOR_YUV2BGR_I420)      # jas je první dvě třetiny řádků
     pamet = isinstance(cesta, bytes); im = cv2.imdecode(np.frombuffer(cesta, np.uint8), *(a or (1,))) if pamet else cv2.imread(cesta, *a)
     if im is None: raise FileNotFoundError('poškozený snímek z videa' if pamet else f'nejde načíst snímek {cesta} (složka {os.getcwd()})')
     return im

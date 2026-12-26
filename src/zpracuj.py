@@ -3,12 +3,13 @@ Ve složce je rohy.json (video = celá cesta, cas, roh). Výsledkem je players_n
 Průběh je v stav.json: {"hotovo": 0-100, "zbyva": minuty nebo null}, při chybě {"chyba": věta pro uživatele}.
 Snímky jdou z ffmpeg rovnou do paměti, na disk se neukládají.
 shortcut: přerušený výpočet začíná znovu od začátku, ukládat ho průběžně, až to při dlouhých zápasech bude vadit."""
-import ctypes, cv2, json, math, numpy as np, os, pickle, shutil, subprocess, sys, time, traceback
+import os; os.environ['OPENBLAS_NUM_THREADS'] = '1'      # před numpy: víc vláken než povolených jader se navzájem brzdí (přiřazení jmen 65 s místo 0,5 s)
+import ctypes, cv2, json, math, numpy as np, pickle, shutil, subprocess, sys, time, traceback
 from concurrent.futures import ThreadPoolExecutor
-from multiprocessing import Pool
 TADY = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [TADY, os.path.join(TADY, 'calibration'), os.path.join(TADY, 'tracking')]
-KUS, OKRAJ, KONEC = 400, 40, b'\xff\xd9'      # snímků najednou; snímky okolo potřebné pro medián v ball_motion; konec JPEG
-FF = ['ffmpeg', '-v', 'error', '-nostdin']; JPEG = ['-map', '0:v:0', '-qscale:v', '2', '-c:v', 'mjpeg', '-f', 'image2pipe', '-']
+KUS, KROK_OSOB, ZPET, DAL = 160, 3, 152, 64      # snímků najednou; hráči se hledají jen na každém třetím; kolik snímků okolo stačí k rozhodnutí, kde hledat míč i detektorem (KUS a DAL jsou násobky ball_motion.BLOK)
+POSKOZENE = 'Video se nepodařilo přečíst až do konce, soubor je asi poškozený.'
+FF = ['ffmpeg', '-v', 'error', '-nostdin', '-hwaccel', 'auto']; ZMENSI = "scale=-2:'min(1080,ih)'"      # hwaccel: video rozbaluje grafická karta, a když neumí, procesor; ze 4K stačí 1080p
 
 class Chyba(Exception):
     """Chyba, které má uživatel rozumět."""
@@ -35,19 +36,20 @@ def krok(fps):
     if abs(fps / k / FPS - 1) > .05: raise Chyba(f'Video má {fps:.0f} snímků za sekundu, výpočet umí jen 30, 60 nebo 120.')
     return k
 
-def po_kusech(cti, n=KUS):
-    """Proud JPEG za sebou rozdělí na seznamy po n snímcích."""
-    zbytek, kus = b'', []
-    while b := cti(1 << 20):
-        *cele, zbytek = (zbytek + b).split(KONEC); kus += [c + KONEC for c in cele]
-        while len(kus) >= n: yield kus[:n]; kus = kus[n:]
+def po_kusech(cti, vyska, sirka, n=KUS):
+    """Proud nezabalených snímků yuv420p rozdělí na seznamy po n snímcích."""
+    kus = []
+    while b := cti(vyska * sirka * 3 // 2):
+        if len(b) < vyska * sirka * 3 // 2: raise Chyba(POSKOZENE)
+        kus.append(np.frombuffer(b, np.uint8).reshape(-1, sirka))
+        if len(kus) == n: yield kus; kus = []
     if kus: yield kus
 
-def snimky(video, k):
-    p = subprocess.Popen(FF + ['-i', video, '-vf', f'select=not(mod(n\\,{k}))', '-fps_mode', 'passthrough'] + JPEG, stdout=subprocess.PIPE)
+def snimky(video, k, vyska, sirka):
+    p = subprocess.Popen(FF + ['-i', video, '-map', '0:v:0', '-vf', f'select=not(mod(n\\,{k})),{ZMENSI}', '-fps_mode', 'passthrough', '-pix_fmt', 'yuv420p', '-f', 'rawvideo', '-'], stdout=subprocess.PIPE)
     try:
-        yield from po_kusech(p.stdout.read)
-        if p.wait(): raise Chyba('Video se nepodařilo přečíst až do konce, soubor je asi poškozený.')
+        yield from po_kusech(p.stdout.read, vyska, sirka)
+        if p.wait(): raise Chyba(POSKOZENE)
     finally: p.kill()
 
 def spocitej(slozka, stav):
@@ -57,30 +59,39 @@ def spocitej(slozka, stav):
     for c, veta in ((video, f'Video {video} nejde najít.'), (vahy, 'Chybí soubor weights/yolox_m.onnx.')):
         if not os.path.exists(c): raise Chyba(veta)
     if not shutil.which('ffmpeg'): raise Chyba('Na počítači není nainstalovaný program ffmpeg.')
-    os.environ['ZABER'] = ve('rohy.json')                                  # výřezy se odvodí z rohů, vidí to i procesy, které počítají pohyb kamery
-    import ball_motion, identita, motion, players, skoky, udalosti, yolox; from zaber import JADRA, nacti; pozadi(JADRA)
+    os.environ['ZABER'] = ve('rohy.json')                                  # výřezy se odvodí z rohů
+    import ball_motion, identita, motion, players, skoky, udalosti, yolox; from zaber import JADRA, V, nacti; pozadi(JADRA)
     c = cv2.VideoCapture(video); fps = c.get(cv2.CAP_PROP_FPS); k = krok(fps); celkem = max(1, int(c.get(cv2.CAP_PROP_FRAME_COUNT)) // k); c.release()
-    ref = subprocess.run(FF + ['-ss', f'{max(0, cas - .9 / fps):.4f}', '-i', video, '-frames:v', '1'] + JPEG, stdout=subprocess.PIPE).stdout      # snímek, který byl v tom čase vidět
+    ref = subprocess.run(FF + ['-ss', f'{max(0, cas - .9 / fps):.4f}', '-i', video, '-map', '0:v:0', '-frames:v', '1', '-vf', ZMENSI, '-c:v', 'png', '-f', 'image2pipe', '-'], stdout=subprocess.PIPE).stdout      # snímek, který byl v tom čase vidět
     if not ref: raise Chyba('Z videa nejde načíst snímek, na kterém jsou označené rohy.')
     SC = ball_motion.SC = nacti(ref).shape[0] / 720; naM = players.G @ np.diag([1/SC, 1/SC, 1]); cv2.setNumThreads(1); ses = yolox.session(vahy)
-    H, Q, D, X, C = [], [], {}, {}, []; okno, zac, do = [], 0, 0; mic = None; t0 = time.time()      # okno = snímky od čísla zac, kandidáti na míč jsou spočítaní do čísla do
-    with Pool(JADRA, motion.init, (ref,)) as p, ThreadPoolExecutor(1) as bok:
-        for kus in snimky(video, k):
-            a = len(H); M = p.map_async(motion.one, kus, 8)
-            for i, b in enumerate(kus, a):
-                im = nacti(b); D[i] = yolox.detect(ses, im); X[i] = {q[1:]: v for q in D[i] if q[0] == 0 and (v := identita.vzhled(im, q[1:])) is not None}
-                if i % 25 == 0: h = min(1, i / celkem) * .95; stav(100 * h, (time.time() - t0) * (1 - h) / h / 60 if i >= KUS else None)
-            r = M.get(); H += list(motion.dopln([H[-1] if H else np.eye(3)] + [q[0] for q in r])[0][1:]); Q += [q[1] for q in r]
-            for i in range(a, len(H)): X[i] = {b: X[i][b] for _, b in players.na_kurtu(D[i], naM @ H[i], SC) if b in X[i]}      # vzhled jen u těch, kdo můžou být hráči
-            if mic: C += mic.result()
-            okno = okno + kus; n = max(do, len(H) - OKRAJ); mic = bok.submit(ball_motion.kandidati, okno, H[zac:], do - zac, n - zac)      # míč se hledá souběžně s dalším kusem
-            z = max(0, n - OKRAJ); okno = okno[z - zac:]; zac, do = z, n
+    H, Hz, Q, D, X, C = [], [], [], {}, {}, []; okno, zac, do, hot, u = [], 0, 0, 0, 0; mic = None; t0 = time.time(); motion.init(ref)      # okno = snímky od čísla zac; do = kam jsou zadaní kandidáti na míč, hot = kam je hotový i detektor míče, u = na kolika snímcích běžel
+    def osoby(b): im = nacti(b); L = yolox.detect(ses, im, V['vyrezy'][1:], (0,)); return L, {q[1:]: v for q in L if (v := identita.vzhled(im, q[1:])) is not None}
+    def mice(b, p): return yolox.detect(ses, nacti(b), yolox.vyrez_mice(p, V['vyrezy'][:2], SC), (32,))
+    def najdi_mic(okno, zac, n, hot, kon):
+        """Kandidáti na míč do snímku n a detektor na snímcích hot až kon, kde si pohyb není jistý. Běží souběžně s dalším kusem, ten už sahá jen na pozdější snímky. Vrací (kam je hotovo, na kolika snímcích běžel detektor)."""
+        z = max(0, len(C) - ball_motion.OKOLI); C.extend(ball_motion.kandidati(okno[z - zac:], H[z:], len(C) - z, n - z))
+        od = max(0, hot - ZPET); players.dopln_osoby(D, X, Hz, KROK_OSOB, hot, n)
+        chci = {od + i: p for i, p in ball_motion.nejiste(np.array(C[od:], np.float64), np.array(H[od:n]), [D[i] for i in range(od, n)]).items() if hot <= od + i < kon}
+        for i, L in zip(chci, det.map(mice, [okno[i - zac] for i in chci], chci.values())): D[i] = D[i] + L
+        return max(hot, kon), len(chci)
+    with ThreadPoolExecutor(JADRA) as p, ThreadPoolExecutor(1) as bok, ThreadPoolExecutor(1) as cteni, ThreadPoolExecutor(3) as det:
+        video = snimky(video, k, *nacti(ref).shape[:2]); dalsi = cteni.submit(next, video, None)      # další kus se čte předem
+        while kus := dalsi.result():
+            dalsi = cteni.submit(next, video, None); a = len(H); I = range(-(-a // KROK_OSOB) * KROK_OSOB, a + len(kus), KROK_OSOB)
+            M = [p.submit(motion.blok, kus[i:i+motion.BLOK], np.array([H[-1], Hz[-1]]) if H else None) for i in range(0, len(kus), motion.BLOK)]
+            for i, (L, x) in zip(I, det.map(osoby, [kus[i - a] for i in I])): D[i], X[i] = L, x
+            r = sum((m.result() for m in M), []); h = motion.dopln([np.array([H[-1], Hz[-1]]) if H else np.array([np.eye(3)] * 2)] + [q[0] for q in r])[0][1:]; H += list(h[:, 0]); Hz += list(h[:, 1]); Q += [q[1] for q in r]
+            for i in I: X[i] = {b: X[i][b] for _, b in players.na_kurtu(D[i], naM @ Hz[i], SC) if b in X[i]}      # vzhled jen u těch, kdo můžou být hráči
+            if mic: hot, m = mic.result(); u += m
+            z = max(0, min(hot, do - ball_motion.OKOLI)); okno = okno[z - zac:] + kus; zac = z; do = max(do, len(H) - ball_motion.OKOLI); mic = bok.submit(najdi_mic, okno, zac, do, hot, do - DAL); h = min(1, len(H) / celkem) * .97; stav(100 * h, (time.time() - t0) * (1 - h) / h / 60 if a else None)
         if not H: raise Chyba('Ve videu není žádný obraz.')
-        C += mic.result() + ball_motion.kandidati(okno, H[zac:], do - zac, len(H) - zac)
-    stav(95, 5 * (time.time() - t0) / 95 / 60); H = np.array(H); np.savez(ve('motion.npz'), H=H, q=np.array(Q), start=0, ref=round(cas * fps / k), scale=SC); pickle.dump(D, open(ve('yolox.pkl'), 'wb'))
-    ball_motion.draha(np.array(C, np.float64), H, 0, ve('ball.pkl'), ve('yolox.pkl'))
+        hot, m = mic.result(); u += m + najdi_mic(okno, zac, len(H), hot, len(H))[1]
+    print(f'průchod videem {time.time() - t0:.0f} s, detektor míče na {u / len(H):.0%} snímků', flush=True); H, Hz, C = np.array(H), np.array(Hz), np.array(C, np.float64)
+    np.savez(ve('motion.npz'), H=H, Hz=Hz, q=np.array(Q), start=0, ref=round(cas * fps / k), scale=SC); pickle.dump(D, open(ve('yolox.pkl'), 'wb'))
+    ball_motion.draha(C, H, 0, ve('ball.pkl'), ve('yolox.pkl'))
     R = players.run(ve('motion.npz'), ve('yolox.pkl'), os.devnull); R, _ = identita.oprav(R, {f: {j: X[f][b] for j, (b, _) in v.items() if b in X[f]} for f, v in R.items()}); uloz(ve('players_nid.pkl'), pickle.dumps(R))
-    d = udalosti.vysledek(*map(ve, ('motion.npz', 'ball.pkl', 'players_nid.pkl'))); d.update(skoky=skoky.najdi(H, 0, SC, D, R), krok=k); stav(100, 0)      # krok = číslo snímku ve videu je krok × snimek
+    d = udalosti.vysledek(*map(ve, ('motion.npz', 'ball.pkl', 'players_nid.pkl'))); d.update(skoky=skoky.najdi(Hz, 0, SC, D, R), krok=k); stav(100, 0)      # krok = číslo snímku ve videu je krok × snimek
     uloz(ve('udalosti.json'), json.dumps(d, ensure_ascii=False, indent=1).encode())
 
 if __name__ == '__main__':

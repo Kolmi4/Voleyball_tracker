@@ -3,10 +3,11 @@
 3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
 5) vyřazení bodů, které neleží na lokální parabole."""
 import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import JADRA, V, nacti
-import cv2, numpy as np, pickle
+import cv2, functools, numpy as np, pickle
 from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
 X0, Y0, W, HH = V['mic']      # výřez; všechny rozměry v 1280x720, SC je převádí na skutečné rozlišení
 SC = 1.0
+BLOK, OKOLI = 8, 48      # snímků se společným pozadím; snímky okolo potřebné pro pozadí
 K = 16      # nehybné ostré hrany v pozadí umí zabrat i šest míst, s osmi se skutečný míč někdy nevešel
 VMAX = 80      # nejvyšší běžná rychlost míče na snímek v 1280x720; těsně u kamery má prudký útok přes 70
 ODCH = .2      # povolená odchylka od paraboly jako podíl rychlosti: míč letící ke kameře se v obraze zvětšuje a zrychluje
@@ -16,10 +17,22 @@ def load(a):
     T = np.float64([[1, 0, -X0 * SC], [0, 1, -Y0 * SC], [0, 0, 1]])
     return cv2.warpPerspective(nacti(snimek), T @ H, (round(W * SC), round(HH * SC)), borderMode=cv2.BORDER_REPLICATE)
 
-def disc(r):
-    r *= SC; n = int(r * 1.8 + SC); y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
-    i = (d <= r).astype(np.float32); o = ((d > r + SC) & (d <= r * 1.7 + SC)).astype(np.float32)
-    return i / i.sum(), o / o.sum()
+@functools.cache
+def jadra(sc):
+    """Filtry pro míč o poloměru 4 až 9 bodů: průměr uvnitř kruhu minus 1.5x průměr prstence kolem."""
+    J = []
+    for r in (4, 5.5, 7, 9):
+        r *= sc; n = int(r * 1.8 + sc); y, x = np.mgrid[-n:n+1, -n:n+1]; d = np.hypot(x, y)
+        i = (d <= r).astype(np.float32); o = ((d > r + sc) & (d <= r * 1.7 + sc)).astype(np.float32); J.append(i / i.sum() - 1.5 * o / o.sum())
+    return J
+
+@functools.cache
+def posunuta(sc, w):
+    """Filtry posunuté na všechna místa do w bodů od středu výřezu, každý jako sloupec: skóre všech míst je pak jeden součin matic. Vrací (w, půlka výřezu, filtry)."""
+    m = len(jadra(sc)[-1]) // 2 + w; A = []
+    for j in jadra(sc):
+        for i in range((2 * w + 1) ** 2): y, x = divmod(i, 2 * w + 1); h = m - w - len(j) // 2; B = np.zeros((2 * m + 1,) * 2, np.float32); B[y+h:y+h+len(j), x+h:x+h+len(j)] = j; A.append(B.ravel())
+    return w, m, np.array(A).T
 
 def median(I):
     """Totéž co np.median(I, axis=0), asi 10x rychleji: třídění výměnami přes celé snímky."""
@@ -28,19 +41,24 @@ def median(I):
         for j in range(r % 2, n - 1, 2): I[j], I[j+1] = cv2.min(I[j], I[j+1]), cv2.max(I[j], I[j+1])
     return (I[(n - 1) // 2].astype(np.float32) + I[n // 2]) / 2
 
+def pozadi(b):
+    """Obraz bez míče společný pro BLOK snímků od čísla b: medián snímků aspoň 8 daleko od každého z nich."""
+    s = b + BLOK // 2; return cv2.convertScaleAbs(median(S[s + d] for d in (-44, -36, -28, -20, -12, 12, 20, 28, 36, 44) if 0 <= s + d < len(S)))
+
 def cand(t):
-    n = len(S); idx = [t + d for d in (-40, -32, -24, -16, -8, 8, 16, 24, 32, 40) if 0 <= t + d < n]
-    bg = median(S[i] for i in idx)
-    k = 2 * round(SC) + 1; D = cv2.GaussianBlur(np.abs(S[t].astype(np.float32) - bg).max(2), (k, k), 0)
-    D = np.minimum(D, 60)                         # kontrast nad 60 už nepřidává jistotu
-    best = np.full(D.shape, -1e9, np.float32)
-    for r in (4, 5.5, 7, 9):
-        i, o = disc(r); best = np.maximum(best, cv2.filter2D(D, -1, i) - 1.5 * cv2.filter2D(D, -1, o))
-    out = []
-    for _ in range(K):
-        _, v, _, (x, y) = cv2.minMaxLoc(best)
-        out.append((x + X0 * SC, y + Y0 * SC, v)); cv2.circle(best, (x, y), round(9 * SC), -1e9, -1)
-    return out
+    k = 2 * round(SC) + 1; b, g, r = cv2.split(cv2.absdiff(S[t], BG[t // BLOK])); D = cv2.GaussianBlur(cv2.max(cv2.max(b, g), r).astype(np.float32), (k, k), 0)
+    D = cv2.min(D, 60)                            # kontrast nad 60 už nepřidává jistotu
+    # nadějná místa ve zmenšeném obrazu, skóre a poloha pak přesně v okolí každého z nich
+    z = SC / .75; best = np.max([cv2.filter2D(q, -1, j) for q in [cv2.resize(D, None, fx=1/z, fy=1/z, interpolation=cv2.INTER_AREA)] for j in jadra(.75)], 0)
+    w, m, J = posunuta(SC, int(np.ceil(2 * z))); E = cv2.copyMakeBorder(D, m, m, m, m, cv2.BORDER_REFLECT_101); L, C, out = [], [], []
+    for _ in range(K + 8):
+        _, _, _, (x, y) = cv2.minMaxLoc(best); cv2.circle(best, (x, y), round(9 * .75), -1e9, -1)
+        L.append([min(round((v + .5) * z - .5), n - 1) for v, n in ((x, D.shape[1]), (y, D.shape[0]))])
+    Q = (np.array([E[y:y+2*m+1, x:x+2*m+1].ravel() for x, y in L]) @ J).reshape(len(L), -1, (2 * w + 1) ** 2).max(1)
+    for (x, y), q in zip(L, Q): i, k = divmod(int(q.argmax()), 2 * w + 1); C.append((x + k - w + X0 * SC, y + i - w + Y0 * SC, float(q[i * (2 * w + 1) + k])))
+    for c in sorted(C, key=lambda c: -c[2]):
+        if len(out) < K and all(np.hypot(c[0] - o[0], c[1] - o[1]) > 9 * SC for o in out): out.append(c)
+    return out + [(*out[-1][:2], -1e9)] * (K - len(out))
 
 def link(C):
     P = C[..., :2]; s = -np.clip(C[..., 2], 0, 60) / 10
@@ -71,7 +89,7 @@ def track(C, smin=0):
 
 def demote(C, H, a, yolox):
     """Kandidát uvnitř rámečku osoby (hlava, lokty) ztrácí 25 bodů skóre; není vyřazen, míč může být v rukou."""
-    det = pickle.load(open(yolox, 'rb')); C = C.copy()
+    det = pickle.load(open(yolox, 'rb')) if isinstance(yolox, str) else yolox; C = C.copy()
     for i, h in enumerate(H):
         q = cv2.perspectiveTransform(C[i, None, :, :2], np.linalg.inv(h))[0]
         for c, x, y, w, hh, sc in det[a + i]:
@@ -89,15 +107,27 @@ def demote(C, H, a, yolox):
     return np.concatenate([C, E], 1)
 
 def kandidati(snimky, H, od, do):
-    """Kandidáti snímků od-do (bez do). Okolo má být v seznamu 40 snímků navíc pro medián."""
-    global S
-    with Pool(JADRA) as p: S = p.map(load, zip(snimky, H)); return p.map(cand, range(od, do))
+    """Kandidáti snímků od-do (bez do). Okolo má být v seznamu OKOLI snímků navíc pro medián a začátek má být násobek BLOK, ať vyjde totéž i po kusech."""
+    global S, BG
+    with Pool(JADRA) as p: S = p.map(load, zip(snimky, H)); BG = [None] * (od // BLOK) + p.map(pozadi, range(od // BLOK * BLOK, do, BLOK)); return p.map(cand, range(od, do))
+
+def nejiste(C, H, osoby):
+    """Snímky, kde má míč hledat i detektor: do vteřiny od letu, ale samotný pohyb ho tam nemá jistý. C, H a osoby pro stejný úsek od snímku 0.
+    Vrací {snímek: kde v něm míč asi je, nebo None, když ho poblíž nic jistého nenapoví}."""
+    from udalosti import flights
+    T, keep = track(demote(C, H, 0, osoby)[:, :K]); F = np.where(keep)[0]; u = np.zeros(len(C), bool)
+    for l in flights(F, T[F, :2] / SC): u[max(0, l['a'] - 30):l['b'] + 31] = True
+    j = keep & (T[:, 2] >= 25); J = np.where(j)[0]; out = {}
+    for f in np.where(u & ~(j & np.r_[True, j[:-1]] & np.r_[j[1:], True]))[0]:
+        i = np.searchsorted(J, f); o = J[max(0, i - 1):i + 1] if i < len(J) and J[i] != f else J[i:i+1]      # nejbližší jisté snímky před a po
+        out[int(f)] = cv2.perspectiveTransform(np.float64([[[np.interp(f, o, T[o, d]) for d in (0, 1)]]]), np.linalg.inv(H[f]))[0, 0] if len(o) and np.ptp(o) <= 12 and abs(o - f).max() <= 12 and (len(o) == 2 or o[0] == f) else None
+    return out
 
 def run(motion, out, yolox):
     global SC
     z = np.load(motion); a = int(z['start']); H = z['H']; SC = float(z['scale']); C, n = [], len(H)
     for c in range(0, n, 400):                    # po kusech, aby se do paměti vešel i celý zápas
-        lo, hi, do = max(0, c - 40), min(n, c + 440), min(n, c + 400); C += kandidati([f'data/frames/{a + i:05d}.jpg' for i in range(lo, hi)], H[lo:hi], c - lo, do - lo)
+        lo, hi, do = max(0, c - OKOLI), min(n, c + 400 + OKOLI), min(n, c + 400); C += kandidati([f'data/frames/{a + i:05d}.jpg' for i in range(lo, hi)], H[lo:hi], c - lo, do - lo)
     draha(np.array(C, np.float64), H, a, out, yolox)
 
 def draha(C, H, a, out, yolox):

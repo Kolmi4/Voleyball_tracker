@@ -4,12 +4,12 @@ K = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'); sys.p
 sys.argv = sys.argv[:1]
 import numpy as np
 from evaluate_udalosti import paruj
-from udalosti import flights, segments, za_carou
+from udalosti import dolet, flights, lezi, segments, za_carou
 from skoky import najdi
 from players import G, bez_casti
 from zaber import ZABERY, nacti, z_rohu
 from zpracuj import Chyba, krok, po_kusech
-import ball_motion, io, motion, players
+import ball_motion, io, motion, players, yolox
 
 def test_kratka_draha():
     for n in range(5): assert segments(np.arange(n), np.zeros((n, 2))) == []
@@ -23,15 +23,45 @@ def test_parovani():
 
 def test_neregistrovany_snimek():
     a, b = np.eye(3), 2 * np.eye(3); H, ch = motion.dopln([None, a, None, None, b]); assert ch == [0, 2, 3] and [h[0, 0] for h in H] == [1, 1, 1, 2, 2]
-    motion.R = [(np.zeros((0, 2), np.float32), np.zeros((1, 128), np.float32))]; motion.SC = 1; f = motion.feats
-    motion.feats = lambda _: [(np.zeros((1, 2), np.float32), None)]
-    try: H, q = motion.one(0); assert H is None and q[0] == 0
-    finally: motion.feats = f
+
+def test_pohyb_kamery():
+    g = cv2.GaussianBlur(np.random.default_rng(0).integers(0, 256, (720, 1280), np.uint8), (0, 0), 3); g = cv2.normalize(g, None, 0, 255, cv2.NORM_MINMAX); posun = lambda dx, dy: cv2.warpAffine(g, np.float32([[1, 0, dx], [0, 1, dy]]), (1280, 720), borderMode=cv2.BORDER_REFLECT)
+    jpg = lambda im: cv2.imencode('.jpg', im)[1].tobytes(); motion.init(jpg(g)); r = motion.blok([jpg(posun(3, 2)), jpg(posun(9, -4)), jpg(np.zeros_like(g)), jpg(posun(-20, 10))])      # černý snímek uprostřed: nejde srovnat a další se chytí znovu
+    assert [q is None for q, _ in r] == [False, False, True, False]
+    for (dx, dy), (H, _) in zip(((3, 2), (9, -4), (-20, 10)), (r[0], r[1], r[3])):
+        for h in H: assert np.abs(cv2.perspectiveTransform(np.float64([[[300, 200], [900, 600]]]), h)[0] - [[300 - dx, 200 - dy], [900 - dx, 600 - dy]]).max() < .5
 
 def test_utok_ke_kamere():
     x = np.array([[662, 301], [656, 307], [649, 312], [640, 320], [632, 329], [623, 340], [612, 354], [601, 371], [588, 389], [573, 412], [556, 440], [537, 473], [514, 515], [486, 569], [452, 633.]])      # skutečný útok do autu, IMG_8861 1733-1747
     C = np.zeros((20, 2, 3)); C[:, 0] = (100, 100, 5); C[:, 1, 2] = -50; C[:15, 1] = np.c_[x, np.full(15, 45)]; ball_motion.SC = 1.0
     T, keep = ball_motion.track(C); assert keep[:15].all() and np.allclose(T[:15, :2], x)
+
+def test_nehybny_bod_neni_let():
+    g = np.random.default_rng(3).normal(0, .8, (8, 2)); t = np.arange(20.); let = np.stack([500 + 6 * t, 300 - 9 * t + .5 * t * t], 1)
+    assert flights(np.arange(8), np.r_[np.tile([400., 300], (7, 1)), [[400, 344]]] + g) == []      # IMG_8860, snímky 96-104: hrana v pozadí a pak přeskok dráhy jinam
+    L = flights(np.arange(40), np.r_[let, let + (400, 200)]); assert [(l['a'], l['b']) for l in L] == [(0, 19), (20, 39)]      # přes přeskok o stovky bodů let nepokračuje
+
+def test_dopad_prudkeho_utoku():
+    P = np.array([[597, 406], [580, 432], [563, 468], [540, 509], [516, 560], [485, 622], [540, 471.]]); F = np.array([1742, 1743, 1744, 1745, 1746, 1747, 1762])      # skutečný útok do autu, IMG_8861
+    assert dolet(F, P, 1744, P[2], 30)[0] == 1747 and dolet(F[:3], P[:3], 1744, P[2], 30)[0] == 1744 and dolet(F, P, 1747, P[5], 60)[0] == 1747
+
+def test_mic_zustal_lezet():
+    assert np.allclose(lezi([(1.1, 4.7)] * 30, 'A1'), (1.1, 4.7)) and lezi([(1.1, 4.7)] * 30, 'B1') is None and lezi([(1.1, 4.7)] * 20, 'A1') is None and lezi([], 'A1') is None
+
+def test_kandidati_po_kusech():
+    g = np.random.default_rng(5); pozadi = cv2.GaussianBlur(g.integers(0, 256, (720, 1280, 3), np.uint8), (0, 0), 4); I = []
+    for i in range(120): im = pozadi.copy(); cv2.circle(im, (420 + 4 * i, 300), 6, (255, 255, 255), -1); I.append(cv2.imencode('.png', im)[1].tobytes())
+    ball_motion.SC = 1.; H = [np.eye(3)] * 120; O = ball_motion.OKOLI; vse = np.array(ball_motion.kandidati(I, H, 0, 120)); b = 56      # stejná místa vyjdou z celého videa i po kusech
+    kusy = ball_motion.kandidati(I[:b + O], H[:b + O], 0, b) + ball_motion.kandidati(I[b - O:], H[b - O:], O, 120 - b + O); assert np.array_equal(vse, np.array(kusy))
+    assert np.abs(vse[:, 0, :2] - [[420 + 4 * i, 300] for i in range(120)]).max() < 3
+
+def test_vyrez_mice():
+    T = [(0, 0, 600), (0, 120, 600)]; assert yolox.vyrez_mice((450, 150), T, 1.5) == T[:1] and yolox.vyrez_mice((450, 900), T, 1.5) == T[1:] and yolox.vyrez_mice((450, 1070), T, 1.5) == T and yolox.vyrez_mice(None, T, 1.5) == T
+
+def test_osoby_mezi_detekcemi():
+    H = np.array([[[1, 0, -2 * i], [0, 1, 0], [0, 0, 1.]] for i in range(8)]); D, X = {}, {}                    # kamera ujíždí o 2 body za snímek
+    for i in (0, 3, 6): D[i] = [(0, 100 + 2 * i, 50, 20, 60, .9)]; X[i] = {D[i][0][1:]: i}
+    players.dopln_osoby(D, X, H, 3, 0, 8); assert sorted(D) == list(range(8)) and all(abs(D[i][0][1] - 100 - 2 * i) < 1e-6 for i in range(8)) and [X[i][D[i][0][1:]] for i in range(8)] == [0, 0, 3, 3, 3, 6, 6, 6]
 
 def test_median():
     I = np.random.default_rng(1).integers(0, 256, (10, 6, 7, 3), np.uint8)
@@ -72,8 +102,10 @@ def test_hodnoty_z_rohu():
         assert x < vz[0] - 40 and x + n > vp[0] + 40 and y < vz[1] - 70 and y + n > vz[1] + 60 and spodni[1] + spodni[2] > V['roh'][0][1] and cely == (0, 0, 0) and all(abs(a - b) < 75 for a, b in zip(q['hraci'], V['hraci']))
 
 def test_snimky_po_kusech():
-    J = [b'\xff\xd8' + bytes([i]) * 9 + b'\xff\xd9' for i in range(7)]; d = io.BytesIO(b''.join(J)); K = list(po_kusech(lambda _: d.read(5), 3))      # značka konce padne i na hranici čtení
-    assert [len(k) for k in K] == [3, 3, 1] and sum(K, []) == J
+    J = np.random.default_rng(2).integers(0, 256, (7, 6, 6), np.uint8); d = io.BytesIO(J.tobytes()); K = list(po_kusech(d.read, 4, 6, 3))
+    assert [len(k) for k in K] == [3, 3, 1] and np.array_equal(np.array(sum(K, [])), J) and nacti(J[0]).shape == (4, 6, 3) and np.array_equal(nacti(J[0], 0), J[0][:4])
+    try: list(po_kusech(io.BytesIO(J.tobytes()[:-5]).read, 4, 6, 3)); assert False      # useknutý soubor
+    except Chyba: pass
 
 def test_snimkova_frekvence():
     assert [krok(f) for f in (29.97, 29.988, 30, 59.94, 60, 119.9)] == [1, 1, 1, 2, 2, 4]
