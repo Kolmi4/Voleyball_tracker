@@ -45,14 +45,19 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 - Úplně přehlédnutá výměna posune skóre o bod. V prostředí proto bude tlačítko +1 / -1.
 
 ## Rychlost teď
-Měřeno na stolním počítači s GTX 1660, celé IMG_8861 (61,7 s záznamu, 1080p, 30 snímků/s), bez rozdělení videa na snímky:
+Celý zápas jedním příkazem (`src/zpracuj.py`) na stolním počítači s GTX 1660, 1080p, 30 snímků/s. Běží s nízkou prioritou a nejvýš na čtyřech jádrech, aby šel počítač dál používat.
 
-| Krok | Čas |
-|---|---|
-| Pohyb kamery a detekce hráčů a míče (běží souběžně) | 189 s, z toho pohyb kamery 143 s |
-| Dráha míče a hráči (běží souběžně) | 125 s |
-| Události a skoky | 11 s |
-| Celkem | 325 s, asi 5× pomaleji než skutečný čas (před zrychlením 977 s) |
+| | Záznam | Přesně | Rychle (menší model) | Dřív |
+|---|---|---|---|---|
+| IMG_8862 | 47,8 s | 46 s | 40 s | 431 s |
+| IMG_8861 | 61,7 s | 67 s | 51 s | 519 s |
+| IMG_8860 | 104,6 s | 137 s | 102 s | neměřeno |
+
+- Přesný výpočet trvá 1 až 1,3 minuty na minutu záznamu. Rychlý stíhá skutečný čas, na IMG_8860 jen těsně, a přehlédne tam o dva doteky ze 17 víc.
+- Záměr: živě rychle, po zápase přepočítat přesně.
+- Zápas na 45 minut vychází přesně zhruba na hodinu. Dopočítáno z krátkých videí, delší záznam ještě neběžel.
+- IMG_8860 s odstraněným pohybem kamery (napodobený stativ): 145 s místo 156 s (ještě před poslední úpravou), stativ sám tedy moc nezrychlí.
+- Model s poloviční přesností čísel (fp16) je na GTX 1660 pomalejší, 31 místo 27 ms na výřez.
 
 Na IMG_8860 tvořily výměny asi pětinu záznamu, takže na dopočítání zbývají pauzy.
 
@@ -63,9 +68,9 @@ Na IMG_8860 tvořily výměny asi pětinu záznamu, takže na dopočítání zb�
 4. **Živě z telefonu:** telefon posílá obraz přes internet do stolního počítače, ten počítá a notebook u kurtu ukazuje skóre a statistiky jako webovou stránku. Výsledek po každé výměně. Telefon zároveň nahrává plnou kvalitu a po zápase se statistiky přepočítají přesněji.
 
 ## Natáčení
-- Stativ, během zápasu nehýbat a nezoomovat. Pevná kamera ušetří skoro celý výpočet pohybu kamery.
+- Stativ, během zápasu nehýbat a nezoomovat. Polohy na kurtu pak budou přesnější.
 - V záběru celý kurt a místo za bližší koncovou čarou, aby byl vidět podávající.
-- 1080p, aspoň 30 snímků/s (60 je pro míč lepší), celý zápas bez střihu.
+- 1080p, 30 snímků/s, celý zápas bez střihu. 60 a 120 výpočet umí taky, ale bere z nich jen 30 snímků za sekundu, takže přesnosti nepomůžou.
 - Zapsat si konečné skóre setů, slouží jako kontrola.
 
 ## Notebook u kurtu

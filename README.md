@@ -2,12 +2,38 @@
 
 Automatické skóre a statistiky z videa beachvolejbalu. Stav: fáze 0 (ověření).
 
+## Nový zápas jedním příkazem
+    python src/zpracuj.py out/nove/<zápas>            # přesně, 1 až 1,3 minuty na minutu záznamu
+    python src/zpracuj.py out/nove/<zápas> --rychle   # menší model, stíhá zhruba skutečný čas
+
+Ve složce musí být `rohy.json`: `{"video": "celá cesta k videu", "cas": 15.35, "roh": [[144, 626], [1175, 614], [748, 365], [520, 367]]}`. Rohy jsou bližší levý, bližší pravý, vzdálenější pravý, vzdálenější levý, ve snímku vysokém 720, a platí pro obraz v čase `cas` (sekundy).
+- Výřezy pro detektor, pro míč a masku hráčů si odvodí z rohů (`z_rohu` v `zaber.py`). Ručně zadané hodnoty v `ZABERY` platí dál pro jednotlivé skripty níže; místo jména záběru jde do `ZABER` dát i cestu k `rohy.json`.
+- Snímky jdou z ffmpeg rovnou do paměti, na disk se nic dočasného neukládá.
+- Průběh je v `stav.json`: `{"hotovo": 0-100, "zbyva": minuty nebo null}`, při chybě `{"chyba": "věta pro uživatele"}`. `udalosti.json` vznikne až úplně nakonec.
+- Umí 30, 60 a 120 snímků/s. Z rychlejšího videa bere každý druhý nebo čtvrtý, `krok` v `udalosti.json` říká kolikátý: číslo snímku ve videu = `krok` × `snimek`.
+- Běží s nízkou prioritou a nejvýš na čtyřech jádrech (`JADRA` v `zaber.py`).
+
+Srovnání s ručně zadanými hodnotami proti ručnímu zápisu:
+
+| | IMG_8861 ručně | z rohů | IMG_8862 ručně | z rohů | IMG_8860 ručně | z rohů |
+|---|---|---|---|---|---|---|
+| Doteky | 22/22 | 22/22 | 16/16 | 16/16 | 15/17 | 15/17 |
+| Správný hráč | 22/22 | 22/22 | 16/16 | 16/16 | 15/17 | 15/17 |
+| Výměny a vítěz | 3/3 | 3/3 | 1/1 | 1/1 | 7/7 | 7/7 |
+| Nalezený míč | 178/188 | 179/188 | 98/103 | 99/103 | bez zápisu | bez zápisu |
+
+- Doteky navíc uvnitř výměn: na IMG_8860 tři ručně i z rohů, na IMG_8862 taky, na IMG_8861 žádný.
+- Hráči se hledají na každém třetím snímku a míč detektorem jen tam, kde ho samotný pohyb nemá jistý (12 až 35 % snímků). Proti dřívější pomalé verzi se výsledek v tabulce nezhoršil.
+- S `--rychle` sedí doteky i hráči 22/22, 16/16 a 13/17 (IMG_8861, 8862, 8860), vítězové všichni, míč 176/188 a 99/103. V `udalosti.json` je `rychle`, ať se pozná, čím se počítalo.
+- Rohy posunuté náhodně o 1 až 2 body (12 pokusů na video): na IMG_8861 a IMG_8862 se nezměnilo nic, na IMG_8860 se třikrát spletl hráč u jednoho doteku. Výměny a vítězové drželi vždy.
+- Násobky v `z_rohu` jsou ověřené jen na těchto třech videích, která jsou natočená ze stejné vzdálenosti. Při jiném postavení kamery výsledek zkontrolovat.
+
 ## Fáze 0: ověření na IMG_8861 (snímky 240-689, 15 s)
 Kontext, stav a další kroky jsou v `HANDOFF.md`.
 
 Závislosti: FFmpeg v PATH a `pip install opencv-python-headless numpy` plus jeden z balíčků:
 `onnxruntime-directml` (Windows, GPU přes DirectML, stačí běžný ovladač), `onnxruntime-gpu` (NVIDIA CUDA) nebo `onnxruntime` (jen CPU).
-Detektor si GPU vybere sám a vypíše, na čem běží. Váhy: `weights/yolox_m.onnx` (YOLOX release 0.1.1rc0, Apache-2.0).
+Detektor si GPU vybere sám a vypíše, na čem běží. Váhy: `weights/yolox_m.onnx`, pro rychlý režim `weights/yolox_s.onnx` (YOLOX release 0.1.1rc0, Apache-2.0).
 Složky `data/raw`, `data/frames`, `weights` a `out` je potřeba předem vytvořit.
 
     ffmpeg -i data/raw/IMG_8861.MOV -fps_mode passthrough -start_number 0 -qscale:v 2 data/frames/%05d.jpg
@@ -98,7 +124,7 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Přelety se od revize kódu měří mírněji: nenalezený dotek mezi dvěma správnými už přelet nekazí. Stejný výstup na IMG_8860 pak dá 7/9, navíc 0.
 - Slepý test na celém IMG_8861 (0–1848, zápis hotový před spuštěním, kód `b9a4acd`): doteky 22/22, hráč 21/22, výměny 3/3, podávající 3/3, vítěz 2/3. Nových je z toho jen 4 doteků a 1 celá výměna, ty byly správně všechny.
 - Po opravách podle tohoto testu (už není nezávislý): hráč 22/22, vítěz 3/3, míč 139/148 místo 136/148. Dráha míče počítá s tím, že u kamery je v obraze rychlejší, a míč za koncovou čárou u kamery je aut.
-- Známé omezení: při pohybu kamery mezi výměnami se vyrovnání řídí pozadím a koncová čára u kamery ujede (v IMG_8861 o 24 až 35 px z 720). Pomůže stativ.
+- Pohyb kamery se počítá zvlášť podle zdi a podle písku. Dřív se řídil pozadím a koncová čára u kamery ujela (v IMG_8861 o 24 až 35 px z 720), teď na kontrolním snímku 1620 sedí do 2,2 px.
 - Vzdálený jistý hráč se v `players.py` přiřazuje schválně levněji než výpadek. S dražší cenou vyjde na IMG_8860 hráč 14/17 a vítěz 6/7.
 
 ## Skóre a statistiky

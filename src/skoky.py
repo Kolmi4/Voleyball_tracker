@@ -2,7 +2,7 @@
 Doplní do událostí seznam 'skoky'; jestli šlo o skok ve výměně a zda byl úspěšný, určí statistiky.py.
 Použití: skoky.py motion.npz yolox.pkl players.pkl udalosti.json (soubor událostí se doplní)"""
 import cv2, json, numpy as np, os, pickle, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tracking')); from players import G
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tracking')); from players import G; from zaber import zem
 vzdal = lambda a, b: float(np.hypot(a[0] - b[0], .4 * (a[1] - b[1])))          # hloubka je méně přesná
 
 def najdi(H, start, SC, det, PL):
@@ -23,5 +23,5 @@ def najdi(H, start, SC, det, PL):
 
 if __name__ == '__main__':
     z = np.load(sys.argv[1]); d = json.load(open(sys.argv[4], encoding='utf-8'))
-    d['skoky'] = najdi(z['H'], int(z['start']), float(z['scale']), pickle.load(open(sys.argv[2], 'rb')), pickle.load(open(sys.argv[3], 'rb')))
+    d['skoky'] = najdi(zem(z), int(z['start']), float(z['scale']), pickle.load(open(sys.argv[2], 'rb')), pickle.load(open(sys.argv[3], 'rb')))
     json.dump(d, open(sys.argv[4], 'w', encoding='utf-8'), ensure_ascii=False, indent=1); print('skoky', d['skoky'])

@@ -1,6 +1,7 @@
-"""Hodnoty závislé na pohledu kamery, vše v 1280x720. Výběr proměnnou prostředí ZABER (výchozí IMG_8861).
+"""Hodnoty závislé na pohledu kamery, vše v 1280x720. Výběr proměnnou prostředí ZABER (výchozí IMG_8861), místo jména může být i cesta k rohy.json.
 roh = rohy kurtu v referenčním snímku: bližší levý, bližší pravý, vzdálenější pravý, vzdálenější levý."""
-import cv2, os
+import cv2, json, numpy as np, os
+JADRA = min(4, os.cpu_count())      # víc ne, ať jde na počítači při výpočtu dělat něco jiného
 ZABERY = {
     'IMG_8861': dict(roh=[[144, 626], [1175, 614], [748, 365], [520, 367]],                      # referenční snímek 460
                      sit=[[451.5, 300], [842, 295], [842, 341], [451, 345]],
@@ -15,10 +16,26 @@ ZABERY = {
                      sit=[[431.3, 366.7], [814, 362], [814, 406.7], [428, 412.7]],
                      hraci=(380, 370, 940, 640), vyrezy=[(340, 0), (340, 120)], strana=600, mic=(340, 0, 620, 580), znacky=(420, 120)),
 }
-V = ZABERY[os.environ.get('ZABER', 'IMG_8861')]
+
+def z_rohu(roh):
+    """Ostatní hodnoty odvozené z rohů kurtu. Měřítko m je počet bodů na metr u vzdálenější čáry.
+    Výřezy pro detektor: horní kvůli míči ve vzduchu a na vzdálenější půlce, spodní na bližší půlku a celý snímek (0) kvůli hráčům, kteří stojí na kraji.
+    shortcut: násobky jsou ověřené na třech záběrech ze stejné vzdálenosti (28,5 bodu na metr), při jiném postavení kamery je zkontrolovat."""
+    a, b, c, d = np.float64(roh); m = np.linalg.norm(c - d) / 8; x, _ = a + np.linalg.solve(np.stack([c - a, b - d], 1), b - a)[0] * (c - a)      # střed kurtu v obraze = průsečík úhlopříček
+    vz, bl = (c[1] + d[1]) / 2, (a[1] + b[1]) / 2; pas = bl - .2 * (bl - vz); w = min(720, 21 * m)
+    I = lambda *v: tuple(round(float(q)) for q in v)
+    return dict(roh=roh, hraci=I(max(0, x - 8.7 * m), max(0, vz - 2.5 * m), x + 8.7 * m, pas), vyrezy=[I(x - w / 2, 0, w), I(x - w / 2, min(720, bl + .4 * (bl - vz)) - w, w), (0, 0, 0)], mic=I(x - w / 2, 0, w, pas))
+
+_z = os.environ.get('ZABER', 'IMG_8861')
+V = z_rohu(json.load(open(_z, encoding='utf-8'))['roh']) if _z.endswith('.json') else ZABERY[_z]
+
+def zem(z):
+    """Srovnání podle písku z motion.npz, starší soubory mají jen jedno společné."""
+    return z['Hz'] if 'Hz' in z.files else z['H']
 
 def nacti(cesta, *a):
-    """Snímek z disku. cv2.imread u chybějícího souboru vrací None, tady se řekne, který chybí."""
-    im = cv2.imread(cesta, *a)
-    if im is None: raise FileNotFoundError(f'nejde načíst snímek {cesta} (složka {os.getcwd()})')
+    """Snímek z disku, z JPEG v paměti, nebo už rozbalený z ffmpeg (yuv420p). cv2.imread u chybějícího souboru vrací None, tady se řekne, který chybí."""
+    if isinstance(cesta, np.ndarray): return cesta[:len(cesta) * 2 // 3] if a else cv2.cvtColor(cesta, cv2.COLOR_YUV2BGR_I420)      # jas je první dvě třetiny řádků
+    pamet = isinstance(cesta, bytes); im = cv2.imdecode(np.frombuffer(cesta, np.uint8), *(a or (1,))) if pamet else cv2.imread(cesta, *a)
+    if im is None: raise FileNotFoundError('poškozený snímek z videa' if pamet else f'nejde načíst snímek {cesta} (složka {os.getcwd()})')
     return im
