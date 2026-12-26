@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="cs" data-tema="tmavy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zápas</title>
+<link rel="icon" href="data:,">
+<style>
+/*STYL*/</style>
+</head>
+<body>
+<div class="stranka">
+  <div>
+    <header class="uvod" id="uvod"></header>
+    <main class="dal">
+      <section id="tymy"><h2>Týmy</h2><div class="posun"><table class="tymy"></table></div></section>
+      <section id="hraci"><h2>Hráči</h2><div class="posun"><table class="hraci"></table></div>
+        <p>Body jsou esa a body z útoku. V chybách jsou i nahrávky a třetí doteky, které nešly přes síť. Rychlost je průměr za celý let míče, ne hned po úderu. Naběhané metry jsou orientační.</p></section>
+      <section id="vymeny"><h2>Výměny</h2><div class="posun"><table class="vymeny"></table></div></section>
+    </main>
+  </div>
+  <aside class="kurt" aria-label="Kurt shora"><div class="pisek" id="out"></div><div class="vyrez"><div class="pisek" id="hriste"></div><div class="pisek" id="rozslap"></div></div><div id="kresba"></div></aside>
+</div>
+<script>
+const D = /*DATA*/null
+/*SPOLECNE*/
+const ID = ['A1', 'A2', 'B1', 'B2'], J = D.jmena, V = D.vymeny
+const cas = t => `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) % 60).padStart(2, '0')}`
+const body = h => h.esa + h.utok_body, chyby = h => h.podani_chyby + h.prijem_chyby + h.utok_chyby + h.jine_chyby
+const zdroj = r => r.rucne ? r.rucne : r.zdroj ? { utok: 'útok', eso: 'eso', chyba: 'chyba' }[r.zdroj] + (r.autor ? ' ' + esc(J[r.autor]) : '') : 'neurčeno'
+const podrobne = r => zdroj(r) + (r.chyba ? `, ${esc(r.chyba)}` : '') + (r.rychlost ? ` · ${cislo(r.rychlost)} km/h` : '')
+
+// podpis: malý kurt s místem, kde hráč většinou stál
+const kurtik = k => `<svg class="kurtik" viewBox="-.5 -.5 9 17" aria-hidden="true"><rect width="8" height="16" fill="none" stroke="currentColor" stroke-width=".8" opacity=".5"/><path d="M-.5 8h9" stroke="var(--sit)" stroke-width="1.4"/>${D.stred[k] ? `<circle cx="${D.stred[k][0]}" cy="${D.stred[k][1]}" r="2.700" fill="var(--${k})" stroke="var(--obrys)" stroke-width=".9"/>` : ''}</svg>`
+
+let vybrana = V.length - 1, rezim = 'vymena', hrac = null
+
+// ve kterých výměnách tým bodoval n-krát po sobě, neurčené výměny sérii nepřeruší
+function kdy(t, n) {
+  let b = 0, od = 0
+  for (const [i, r] of V.entries()) {
+    if (r.vitez === null) continue
+    if (r.vitez !== t) { b = 0; continue }
+    if (!b++) od = i
+    if (b === n) return n === 1 ? `výměna ${i + 1}` : `výměny ${od + 1} ${i === od + 1 ? 'a' : 'až'} ${i + 1}`
+  }
+  return n ? '' : 'zatím bez bodu'
+}
+
+// stav po vybrané výměně: listy počitadla se překlopí a tabulka bodů jde s nimi, takže její řádky vždy dají velké číslo
+function stav(i) {
+  const cele = i === V.length - 1 && !V.some(r => r.rucne), S = cele ? D.skore : V[i].skore, B = Object.fromEntries(ID.map(k => [k, cele ? { utok: D.hraci[k].utok_body, eso: D.hraci[k].esa } : { utok: 0, eso: 0 }])), C = cele ? D.tymy.map(t => t.chyba) : [0, 0]
+  const R = [0, 0]; if (!cele) for (const r of V.slice(0, i + 1)) if (r.vitez !== null) r.rucne ? R[r.vitez]++ : r.zdroj === 'chyba' ? C[r.vitez]++ : B[r.autor][r.zdroj]++
+  const radek = (n, b, c) => `<tr><th scope="row"><span>${n}</span></th><td${b ? '' : ' class="nula"'}>${b}</td><td>${c}</td></tr>`
+  document.querySelectorAll('.zisk').forEach((x, t) => x.innerHTML = [1, 2].map(n => { const k = 'AB'[t] + n, { utok, eso } = B[k]; return radek(`<button data-h="${k}">${kurtik(k)}${esc(J[k])}</button>`, utok + eso, [utok && tvar(utok, 'útok', 'útoky', 'útoků'), eso && tvar(eso, 'eso', 'esa', 'es')].filter(Boolean).join(', ')) }).join('') + radek('Chyby soupeře', C[t], '') + (R[t] ? radek('Opravené', R[t], '') : ''))
+  document.querySelectorAll('.cislo').forEach((x, t) => preklop(x, S[t], `Tým ${'AB'[t]}: ${S[t]}`))
+}
+function preklop(x, n, popis) {
+  const bylo = x.dataset.n; if (bylo === String(n)) return
+  x.dataset.n = n; x.ariaLabel = popis; x.querySelectorAll('.list').forEach(l => l.remove()); x.append(list(n))
+  if (bylo === undefined || klid) return
+  // přes kolik listů se jde, nejvýš čtyři; dopředu se listy zvedají přes kroužky, zpátky padají dolů
+  const o = +bylo, vic = n > o, kroku = Math.min(4, Math.abs(n - o)), mezi = j => Math.round(o + (n - o) * j / kroku), dolu = 'rotateX(0)', hore = 'rotateX(90deg)'
+  for (let j = kroku - 1; vic && j >= 0; j--) { const l = list(mezi(j)); x.append(l); l.animate([{ transform: dolu, filter: 'brightness(1)' }, { transform: hore, filter: 'brightness(.6)' }], { duration: 420, delay: j * 110, easing: 'cubic-bezier(.45,.05,.8,.6)', fill: 'both' }).onfinish = () => l.remove() }
+  if (vic) return
+  x.lastChild.remove(); x.append(list(o))
+  for (let j = 1; j <= kroku; j++) { const l = list(mezi(j)); x.append(l); l.animate([{ transform: hore, filter: 'brightness(.6)' }, { transform: dolu, filter: 'brightness(1)' }], { duration: 420, delay: (j - 1) * 110, easing: 'cubic-bezier(.2,.5,.4,1)', fill: 'both' }).onfinish = () => { while (l.previousSibling?.className === 'list') l.previousSibling.remove() } }
+}
+
+const titulek = () => `${D.nazev}, ${D.skore.join(':')}`
+let vypocet = null      // při opravě skóre původní výměny a skóre, jinak null
+const sloupce = () => V.map((r, i) => {
+  if (!vypocet) return `<button class="bod" data-v="${i}" aria-label="Výměna ${i + 1}, ${podrobne(r)}, stav ${r.skore.join(':')}">${r.vitez === null ? '' : `<span class="${'ab'[r.vitez]}"><b>${r.skore.join(':')}</b>${zdroj(r)}</span>`}</button>`
+  return `<div class="bod" data-v="${i}">${[0, 1].map(t => `<button class="${'ab'[t]}" data-bod="${t}" aria-label="Výměna ${i + 1}, bod pro ${'AB'[t]}">${r.vitez === t ? `<b>${r.skore.join(':')}</b>${zdroj(r)}${!r.rucne && r.jistota < .7 ? `<em>jistota ${Math.round(100 * r.jistota)} %</em>` : ''}` : '<i>+</i>'}</button>`).join('')}</div>`
+}).join('')
+// celá obrazovka: tlačítko nebo klávesa F, ven i klávesou Esc
+function cela() {
+  if (document.fullscreenElement) return document.exitFullscreen()
+  let jde = false; document.documentElement.requestFullscreen?.().then(() => jde = true, () => {})
+  setTimeout(() => {      // okno uvnitř jiné aplikace žádost jen zahodí a neodpoví
+    if (jde || $('.hlaska')) return
+    $('#uvod .hlava').insertAdjacentHTML('beforeend', '<p class="hlaska" role="status">V tomhle okně to nejde, otevřete stránku v Chromu.</p>'); setTimeout(() => $('.hlaska')?.remove(), 5000)
+  }, 1000)
+}
+function popisCele() {
+  const b = $('#cela'), je = document.fullscreenElement; if (!b) return
+  b.innerHTML = ikona(je ? 'M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3' : 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3')
+  b.title = je ? 'Zavřít celou obrazovku (F)' : 'Celá obrazovka (F)'; b.setAttribute('aria-label', b.title)
+}
+addEventListener('fullscreenchange', popisCele)
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'f' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.matches('input:not([type=range])')) cela() })
+function uvod() {
+  const pulOpravy = (t, p) => `<div class="pul ${p.toLowerCase()}" role="group" aria-label="Tým ${p}"><div><h2>${esc(J[p + 1])} a ${esc(J[p + 2])}</h2><div class="krat"><button data-skore="-1" data-t="${t}" aria-label="Odebrat bod týmu ${p}">−1</button><button data-skore="1" data-t="${t}" aria-label="Přidat bod týmu ${p}">+1</button></div></div>
+    <p>${t ? '+1 přidá bod, který výpočet přehlédl, hned za vybranou výměnu. −1 odebere vybraný bod, nebo nejbližší před ním.' : 'Dostal bod špatný tým? Klikněte na plus na druhé straně sítě a bod se tam přesune.'}</p></div>`
+  const pul = (t, p) => {
+    const T = D.tymy[t]
+    const zisk = `<div><h2>Body týmu ${p}</h2><table class="zisk"></table></div>`
+    // útok za celý tým, tedy oba hráči dohromady
+    const [ut, ub] = ['utok', 'utok_body'].map(c => D.hraci[p + 1][c] + D.hraci[p + 2][c])
+    const dl = (n, v, pod) => `<dl><dt>${n}</dt><dd class="velke">${v}</dd><dd>${pod}</dd></dl>`
+    const so = `<div class="dve">${dl('Nejdelší série', tvar(T.serie, 'bod', 'body', 'bodů').replace(/ .+/, '<small>$&</small>'), kdy(t, T.serie))}${dl('Úspěšnost útoku', podil(ub, ut), ut ? `${zeZ(tvar(ub, 'bod', 'body', 'bodů'), ut)} ${ut === 1 ? 'útoku' : 'útoků'}` : 'zatím bez útoku')}</div>`
+    const c = p.toLowerCase(), S = D.skore
+    return `<div class="cislo ${c}" role="img" style="--cifer:${String(Math.max(...S)).length}"><i></i><i></i></div>${vypocet ? pulOpravy(t, p) : `<div class="pul ${c}" role="group" aria-label="Tým ${p}">${zisk + so}</div>`}`
+  }
+  $('#uvod').className = vypocet ? 'uvod opravuje' : 'uvod'
+  $('#uvod').innerHTML = (vypocet ? '<div class="hlava"><h1>Oprava skóre</h1><span id="rozdil"></span><button data-oprava="vratit">Vrátit výpočet</button><button data-oprava="zrusit">Zrušit</button><button class="hlavni" data-oprava="ulozit">Uložit opravu</button></div>' : `<div class="hlava">${D.zpet ? `<a href="${esc(D.zpet)}">${ikona('m15 18-6-6 6-6')}Zápasy</a>` : ''}<h1>${esc(D.nazev)}</h1>${D.nesedi ? `<span>${tvar(D.nesedi, 'oprava skóre', 'opravy skóre', 'oprav skóre')} k novému výpočtu nesedí</span>` : ''}${D.zpet ? `<button data-jmena>${ID.some(k => J[k] === k) ? 'Doplnit' : 'Upravit'} jména</button><button data-oprava="zacit">Opravit skóre</button>` : ''}<button id="tema"></button>${document.fullscreenEnabled ? '<button id="cela"></button>' : ''}</div><a class="dolu" href="#tymy">Podrobné statistiky${ikona('m6 9 6 6 6-6')}</a>`) + pul(0, 'A') + pul(1, 'B')
+  const sit = document.createElement('div'); sit.className = 'sit'
+  sit.innerHTML = `<div class="pro"><button data-pas="-1"></button><span>Bod pro A</span><span>Bod pro B</span><button data-pas="1"></button></div><div class="pas">${sloupce()}</div>`
+  $('#uvod').append(sit); popisCele()
+  // síť začíná za velkými čísly, aby skóre nevypadalo jako zlomek
+  const umisti = () => { sit.style.left = getComputedStyle(sit).position === 'absolute' ? $('.pul').offsetLeft - 16 + 'px' : '' }
+  umisti(); onresize = () => { umisti(); sirkaPasu() }
+}
+
+function ukazVybranou() {
+  const p = $('.pas'), b = p.children[vybrana], x = b.offsetLeft - p.offsetLeft, w = b.offsetWidth
+  if (x < cil) posun(x - w); else if (x + w > cil + p.clientWidth + 1) posun(x + 2 * w - p.clientWidth)
+}
+
+function tabulky() {
+  const T = D.tymy, P = (a, b) => `${podil(a, b)}<small>${zeZ(a, b)}</small>`
+  $('.tymy').innerHTML = `<thead><tr><th></th><th scope="col">Tým A</th><th scope="col">Tým B</th></tr></thead><tbody>` +
+    [['Side-out', t => P(t.sideout, t.prijem_vymen)], ['Break point', t => P(t.breakpoint, t.podani_vymen)], ['Body z útoku', t => t.utok], ['Esa', t => t.eso], ['Body z chyb soupeře', t => t.chyba], ...(T.some(t => t.rucne) ? [['Opravené body', t => t.rucne]] : []), ['Nejdelší série bodů', t => t.serie], ['Největší vedení', t => t.vedeni]]
+      .map(([n, f]) => `<tr><th scope="row">${n}</th>${T.map(t => bunka(f(t))).join('')}</tr>`).join('') + '</tbody>'
+  const prum = v => v.length ? `${cislo(v.reduce((a, b) => a + b) / v.length)} km/h` : '–', max = v => v.length ? `${cislo(Math.max(...v))} km/h` : '–'
+  const uder = (n, c) => [['Počet', h => h[c]], ['Body', h => h[c + '_body']], ['Chyby', h => h[c + '_chyby']], ['Úspěšnost', h => podil(h[c + '_body'], h[c])]]
+  const G = [['Celkem', [['Doteky', h => h.doteky], ['Body', body], ['Chyby', chyby]]],
+    ['Podání', [['Počet', h => h.podani], ['Esa', h => h.esa], ['Chyby', h => h.podani_chyby], ['Průměrná rychlost', (h, k) => prum(D.rychlost[k].podani)], ['Nejvyšší rychlost', (h, k) => max(D.rychlost[k].podani)]]],
+    ['Příjem', [['Počet', h => h.prijem], ['Chyby', h => h.prijem_chyby]]],
+    ['Útok', [...uder('Útok', 'utok'), ['Průměrná rychlost', (h, k) => prum(D.rychlost[k].utok)], ['Nejvyšší rychlost', (h, k) => max(D.rychlost[k].utok)]]],
+    ['Z toho smeče', uder('Smeče', 'smec'), 1],
+    ['Skoky', [['Počet', h => h.skoky], ['Úspěšné', h => h.skoky ? h.skoky_ok : '–']]],
+    ['Pohyb', [['Naběháno', (h, k) => `${cislo(D.metry[k])} m`]]]]
+  $('.hraci').innerHTML = `<thead><tr><th></th>${ID.map(k => `<th scope="col"><button data-h="${k}" aria-pressed="false">${kurtik(k)}${esc(J[k])}</button></th>`).join('')}</tr></thead>` +
+    G.map(([n, R, pod]) => `<tbody><tr class="nad${pod ? ' pod' : ''}"><th colspan="5" scope="rowgroup">${n}</th></tr>${R.map(([x, f]) => `<tr${pod ? ' class="odsad"' : ''}><th scope="row">${x}</th>${ID.map(k => bunka(f(D.hraci[k], k))).join('')}</tr>`).join('')}</tbody>`).join('')
+  $('.vymeny').innerHTML = `<thead><tr><th>#</th><th class="c">Čas</th><th>Podává</th><th class="c">Délka</th><th class="c">Přelety</th><th>Bod</th><th>Zdroj</th><th>Skóre</th></tr></thead><tbody>` +
+    V.map((r, i) => `<tr data-v="${i}" tabindex="0"><td>${i + 1}</td><td class="c">${cas(r.cas)}</td><td>${r.podani ? esc(J[r.podani]) : '?'}</td><td class="c">${r.pridany ? '–' : cislo(r.delka, 1) + ' s'}</td><td class="c">${r.pridany ? '–' : r.prelety}</td><td>${r.vitez === null ? '?' : 'AB'[r.vitez]}</td><td>${podrobne(r)}</td><td>${r.skore.join(':')}</td></tr>`).join('') + '</tbody>'
+}
+// jména se píšou po zápase: výřez z videa a místo na kurtu ukážou, kdo je kdo
+function jmena() {
+  const F = document.createElement('form'); F.id = 'jmena'; F.autocomplete = 'off'
+  F.innerHTML = `<div class="hlava"><h1>Kdo hrál</h1><span role="alert"></span><button type="button" data-zavrit>Zrušit</button><button class="hlavni">Uložit jména</button></div>` + ['A', 'B'].map(p => [p + 1, p + 2].sort((a, b) => (D.stred[a]?.[0] ?? 0) - (D.stred[b]?.[0] ?? 0)).map(k =>
+    `<div class="hrac ${p.toLowerCase()}"><img src="${location.pathname}/foto/${k}/0" alt="Výřez hráče ${k} z videa"><div><label for="j${k}">${kurtik(k)}Tým ${p}, hráč ${k}</label><input id="j${k}" name="${k}" maxlength="24" placeholder="Jméno" value="${J[k] === k ? '' : esc(J[k])}"><button type="button" data-foto="0">Jiný záběr</button></div></div>`).join('')).join('')
+  $('#uvod').append(F); const vstupy = [...F.querySelectorAll('input')], misto = k => { if (k && (k !== hrac || rezim !== 'postaveni')) { rezim = 'postaveni'; hrac = k; kurt() } }, zavri = () => { F.remove(); rezim = 'vymena'; hrac = null; kurt(); $('[data-jmena]').focus() }
+  F.addEventListener('focusin', e => misto(e.target.closest('.hrac')?.querySelector('input').name))      // kurt vpravo ukazuje, kde právě psaný hráč stál
+  F.addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.foto) b.closest('.hrac').querySelector('img').src = `${location.pathname}/foto/${b.closest('.hrac').querySelector('input').name}/${++b.dataset.foto}`; else if (b && 'zavrit' in b.dataset) zavri() })
+  F.addEventListener('keydown', e => { if (e.key === 'Escape') zavri(); const i = vstupy.indexOf(e.target); if (e.key === 'Enter' && i >= 0 && i < 3) { e.preventDefault(); vstupy[i + 1].focus() } })
+  F.addEventListener('submit', async e => {
+    e.preventDefault()
+    const ok = await fetch(`${location.pathname}/jmena`, { method: 'POST', body: JSON.stringify(Object.fromEntries(vstupy.map(v => [v.name, v.value]))) }).then(r => r.ok, () => false)
+    if (ok) { vstupy.forEach(v => J[v.name] = v.value.trim() || v.name); prekresli(); $('[data-jmena]').focus() } else F.querySelector('[role=alert]').textContent = 'Jména se neuložila, běží ještě server?'
+  })
+  F.querySelectorAll('img').forEach(i => i.addEventListener('error', () => i.style.visibility = 'hidden')); misto(vstupy[0].name); vstupy[0].focus()
+}
+// video vybrané výměny: vteřinu před podáním začne a dvě po konci se zastaví; u bodu navíc je to všechno do další výměny
+function usek() { const r = V[vybrana], d = V[vybrana + 1]; return [Math.max(0, r.cas - 1), r.pridany ? d ? d.cas : r.cas + 20 : r.cas + r.delka + 2].map(t => t * D.film) }
+function prehraj() {
+  let P = $('#video'); const r = V[vybrana], [od, po] = usek()
+  if (!P) {
+    P = document.createElement('section'); P.id = 'video'; P.setAttribute('aria-label', 'Video výměny')
+    P.innerHTML = `<div class="hlava"><h1></h1><button data-zavri>Zavřít video</button></div><video src="${location.pathname}/video" playsinline preload="auto"></video><div class="ovladani"><button data-hraj></button><input type="range" step="any" aria-label="Místo ve výměně"><span></span></div>`
+    const v = P.querySelector('video'), x = P.querySelector('input'), hraj = P.querySelector('[data-hraj]')
+    const ukaz = () => { x.value = v.currentTime; P.querySelector('.ovladani span').textContent = `${cislo(Math.max(0, v.currentTime - x.min), 1)} s z ${cislo(x.max - x.min, 1)} s` }
+    const dost = v.ontimeupdate = () => { if (!v.paused && v.currentTime >= +x.max) v.pause() }, tik = () => { if (!P.isConnected) return; dost(); if (!v.paused) ukaz(); requestAnimationFrame(tik) }
+    const popis = () => { hraj.innerHTML = ikona(v.paused ? 'M7 4.5v15l12-7.5z' : 'M9 5v14M15 5v14'); hraj.ariaLabel = hraj.title = v.paused ? 'Přehrát (mezerník)' : 'Pozastavit (mezerník)' }
+    P.prepni = () => { if (!v.paused) return v.pause(); if (v.currentTime >= +x.max - .05) v.currentTime = +x.min; v.play().catch(() => {}) }
+    v.onplay = v.onpause = popis; v.onseeked = ukaz; v.onclick = hraj.onclick = P.prepni; x.oninput = () => { v.currentTime = +x.value }
+    v.onerror = () => { P.querySelector('.ovladani span').textContent = 'Video se nepodařilo načíst' }
+    P.querySelector('[data-zavri]').onclick = zavriVideo; P.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation() }, { passive: false })
+    document.body.append(P); popis(); requestAnimationFrame(tik); hraj.focus()
+  }
+  P.querySelector('h1').textContent = `Výměna ${zeZ(vybrana + 1, V.length)} · ${cas(r.cas)}`
+  const v = P.querySelector('video'), x = P.querySelector('input'); x.min = od; x.max = po; v.currentTime = od; v.play().catch(() => {})
+}
+function zavriVideo() { $('#video').remove(); $('[data-video]')?.focus() }
+addEventListener('keydown', e => {
+  const P = $('#video'); if (!P) return
+  if (e.key === 'Escape') zavriVideo(); else if (e.key === ' ' && !e.target.matches('button')) { e.preventDefault(); P.prepni() }
+})
+// oprava skóre: mění se jen pracovní kopie výměn, zrušení vrátí původní; r.puvodni je, co o výměně říká výpočet
+const kopie = () => { V.forEach(r => r.puvodni ??= { vitez: r.vitez, zdroj: r.zdroj, autor: r.autor, chyba: r.chyba, rychlost: r.rychlost, hodnoceni: r.hodnoceni }); return { V: V.map(r => ({ ...r })), skore: D.skore } }
+function prepocitej(i) {
+  const s = [0, 0]; for (const r of V) { if (r.vitez !== null) s[r.vitez]++; r.skore = [...s] }
+  D.skore = s; vybrana = Math.max(0, Math.min(V.length - 1, i)); rezim = 'vymena'; $('.pas').innerHTML = sloupce(); sirkaPasu(); kurt(); ukazVybranou()
+  const jine = V.some(r => r.rucne); $('#rozdil').textContent = `Výpočet ${D.vypocet.join(':')}` + (jine ? `, po opravě ${s.join(':')}` : '')
+  $('[data-oprava=vratit]').hidden = !jine; document.querySelectorAll('[data-skore="-1"]').forEach((b, t) => b.disabled = !V[vybrana].skore[t])
+}
+async function oprava(co) {
+  if (co === 'vratit') { V.splice(0, V.length, ...V.filter(r => !r.pridany)); V.forEach(r => nastav(r, r.puvodni.vitez)); return prepocitej(V.length - 1) }
+  if (co === 'zacit') vypocet = kopie()
+  if (co === 'zrusit') { V.splice(0, V.length, ...vypocet.V); D.skore = vypocet.skore }
+  if (co === 'ulozit') {
+    const O = V.filter(r => r.rucne).map(r => ({ snimek: r.snimek, bod: r.vitez === null ? null : 'AB'[r.vitez], ...r.pridany && { pridat: true } })), b = $('[data-oprava=ulozit]'); b.disabled = true
+    const N = await fetch(`${location.pathname}/opravy`, { method: 'POST', body: JSON.stringify(O) }).then(r => r.ok ? r.json() : null, () => null)
+    if (!N) { b.disabled = false; return $('#rozdil').textContent = 'Oprava se neuložila, běží ještě server?' }
+    V.splice(0, V.length, ...N.vymeny); Object.assign(D, N, { vymeny: V }); document.title = titulek()
+  }
+  if (co !== 'zacit') vypocet = null
+  prekresli()
+}
+function nastav(r, t) {      // zpátky na to, co říká výpočet, vrátí i zdroj bodu
+  if (r.pridany) r.vitez = t; else Object.assign(r, r.puvodni, t === r.puvodni.vitez ? { rucne: null } : { vitez: t, zdroj: null, autor: null, chyba: null, rychlost: null, rucne: t === null ? 'nepočítá se' : 'opraveno' })
+}
+function prekresli() {      // bez nového načtení, to by zavřelo celou obrazovku
+  vybrana = V.length - 1; rezim = 'vymena'; hrac = null; prvni = null; uvod(); pas(); if (vypocet) prepocitej(vybrana); else { tabulky(); kurt(); tema(document.documentElement.dataset.tema) }
+}
+function zmenBod(i, t) { nastav(V[i], t); prepocitej(i) }
+function skoreO(t, o) {
+  if (o < 0) { let i = vybrana; while (i >= 0 && V[i].vitez !== t) i--; if (i < 0) return; if (V[i].pridany) V.splice(i, 1); else nastav(V[i], null); return prepocitej(vybrana) }
+  const prazdne = Object.fromEntries(ID.map(k => [k, []]))
+  V.splice(vybrana + 1, 0, { ...V[vybrana], pridany: true, rucne: 'přidáno', vitez: t, zdroj: null, autor: null, chyba: null, rychlost: null, podani: null, delka: 0, prelety: 0, doteky: [], hodnoceni: [], kdo: [], dopad: null, stopy: prazdne, slapano: '' }); prepocitej(vybrana + 1)
+}
+
+const SLAPOTA = '<symbol id="noha" viewBox="-5 -10 10 20" overflow="visible"><path d="M-2.6-3.2C-3-6 .2-6.8 2.2-5.6 4-4.4 3.2-1.6 2.4 1c-.7 2.4.2 4.2-.2 6C1.800 8.800-1.800 8.800-2.200 6.800-2.600 4.600-1.900 1.600-2.600-3.200Z"/><circle cx="-2.200" cy="-7.600" r="1.350"/><circle cx=".2" cy="-8.400" r=".95"/><circle cx="2" cy="-8" r=".85"/><circle cx="3.400" cy="-7" r=".75"/><circle cx="4.300" cy="-5.700" r=".65"/></symbol>'
+const velke = t => t[0].toUpperCase() + t.slice(1)
+// barva = hráč, tvar = jak dotek dopadl; povedený = hra po něm pokračovala nebo z něj byl bod; zkažený = chyba hráče stejně jako v tabulce; neubráněný útok soupeře chyba není
+const ZNAK = { ok: '<circle r=".21" fill="currentColor" stroke="var(--obrys)" stroke-width=".05"/>',
+  neubraneny: '<circle r=".235" fill="var(--obrys)"/><circle r=".16" fill="var(--obrys)" stroke="currentColor" stroke-width=".09"/>',
+  zkazeny: '<circle r=".3" fill="currentColor" stroke="var(--obrys)" stroke-width=".05"/><path d="M-.12-.12 .12 .12M.12-.12-.12 .12" stroke="var(--pismo,#fff)" stroke-width=".085" stroke-linecap="round"/>' }
+// S podání, R první dotek míče od soupeře (příjem i obrana), A útok; jak dopadl, je vidět i u písmene: zkažený má křížek v rohu, neubráněný světlý střed
+const PISMENO = { podání: 'S', příjem: 'R', obrana: 'R', útok: 'A' }
+const sPismenem = (p, jak) => jak === 'neubraneny' ? '<circle r=".33" fill="var(--obrys)"/><circle r=".26" fill="var(--obrys)" stroke="currentColor" stroke-width=".08"/><text style="fill:#1b1206">' + p + '</text>'
+  : '<circle r=".3" fill="currentColor" stroke="var(--obrys)" stroke-width=".05"/><text>' + p + '</text>' + (jak === 'zkazeny' ? '<g transform="translate(.27 -.27)"><circle r=".17" fill="var(--obrys)"/><path d="M-.075-.075 .075 .075M.075-.075-.075 .075" stroke="#1b1206" stroke-width=".07" stroke-linecap="round"/></g>' : '')
+const znak = t => PISMENO[t.typ] ? sPismenem(PISMENO[t.typ], t.jak) : ZNAK[t.jak ?? 'ok']
+const barva = k => `var(--${k})`, pismo = k => k[1] === '1' ? 'var(--na-h)' : 'var(--na-svetle)'      // na světlejším odstínu tmavě
+const jakDopadl = t => t.jak === 'neubraneny' ? 'neubráněný útok' : (t.jak === 'ok' ? 'poveden' : 'zkažen') + ({ podání: 'é', nahrávka: 'á', obrana: 'á' }[t.typ] || 'ý')
+const popisDoteku = (r, j) => { const [typ, jak] = r.hodnoceni[j]; return `${velke(typ)} ${esc(J[r.kdo[j]])}, ${jak ? jakDopadl({ typ, jak }) : 'bod opravený ručně'}` }
+function kurt() {
+  const r = V[vybrana], vym = rezim === 'vymena', f = n => n.toFixed(2)
+  const noha = ([x, y, u, t], i) => `<g class="slapota" style="animation-delay:${Math.round(t * Math.min(r.delka, 3) * 500)}ms" transform="translate(${x} ${y}) rotate(${u}) scale(${i % 2 ? -.028 : .028} .028)"><use href="#noha" x="-4.300" y="-9.200" width="10" height="20" fill="var(--stopa-hrana)"/><use href="#noha" x="-5" y="-10" width="10" height="20" fill="var(--stopa)"/></g>`
+  stav(vym ? vybrana : V.length - 1)
+  const D1 = r.doteky.map((d, i) => d && [...d, i + 1]), cara = [...D1, r.dopad].reduce((s, d, i, a) => s + (i && d && a[i - 1] ? `M${f(a[i - 1][0])} ${f(a[i - 1][1])}L${f(d[0])} ${f(d[1])}` : ''), '')
+  const vymena = () => ID.map(k => r.stopy[k].map(noha).join('')).join('') +
+    `<path class="draha" d="${cara}" stroke="var(--mic)" stroke-width=".05" fill="none"/>` +
+    (r.dopad ? `<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" transform="translate(${r.dopad})" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>` : '') +
+    D1.map((d, i) => d ? znacka(d[0], d[1], null, popisDoteku(r, i), sPismenem(d[3], 'ok'), d[2], i) : '').join('') +
+    ID.map(k => { const S = r.stopy[k], x = S.map(s => s[0]), y = S.map(s => s[1]), pravo = Math.min(...x) + Math.max(...x) > 8; return S.length ? `<text class="jmeno" style="text-anchor:${pravo ? 'start' : 'end'}" x="${f(pravo ? Math.min(Math.max(...x) + .4, 9.8 - .23 * J[k].length) : Math.max(Math.min(...x) - .4, .23 * J[k].length - 1.8))}" y="${f((Math.min(...y) + Math.max(...y)) / 2)}" fill="var(--na-pisku)">${esc(J[k])}</text>` : '' }).join('')
+  const teplo = () => `<g class="teplo">${ID.filter(k => D.teplo[k]).map(k => `<image href="${D.teplo[k]}" x="-2" y="-3" width="12" height="22" filter="url(#b${k})" opacity="${hrac && hrac !== k ? 0 : .9}"/>`).join('')}</g>` +
+    ID.map(k => D.vrchol[k] && (!hrac || hrac === k) ? `<text x="${D.vrchol[k][0]}" y="${D.vrchol[k][1]}" fill="${pismo(k)}" style="font-size:.46px">${esc(J[k])}</text>` : '').join('')
+  // dopady: celý zápas rozšlapaný a křížek tam, kam míč spadl přímo z útoku; když se ho po něm ještě někdo dotkl, je dopad jen ve výměně
+  const X = '<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>', zUtoku = V.filter(r => r.dopad && r.primo).length
+  const znacka = (x, y, v, nadpis, kresba, k, j) => `<g class="znacka"${j === undefined ? '' : ` data-j="${j}"`}${k ? ` style="color:${barva(k)};--pismo:${pismo(k)}"` : ''} ${v === null ? '' : `data-v="${v}"`} data-popis="${nadpis}" transform="translate(${x} ${y})"><circle class="cil" r=".34"/>${kresba}</g>`
+  const dopady = () => ID.map(k => D.stred[k] ? `<text class="jmeno" x="${D.stred[k][0]}" y="${D.stred[k][1]}" fill="var(--na-pisku)">${esc(J[k])}</text>` : '').join('') +
+    V.map((r, i) => r.dopad && r.primo ? znacka(...r.dopad, i, velke(zdroj(r)), X) : '').join('')
+  // doteky: značka je tam, kde hráč při doteku stál; zkažené se kreslí poslední, aby je nic nezakrylo
+  const T = V.flatMap((r, i) => r.hodnoceni.map(([typ, jak], j) => ({ typ, jak, kdo: r.kdo[j], misto: r.doteky[j], v: i, j }))).filter(t => !hrac || t.kdo === hrac)
+  const doteky = () => ['ok', 'neubraneny', 'zkazeny'].flatMap(q => T.filter(t => t.jak === q && t.misto)).map(t => znacka(t.misto[0], t.misto[1], t.v, popisDoteku(V[t.v], t.j), znak(t), t.kdo, t.j)).join('')
+  const klic = () => { const n = q => T.filter(t => t.jak === q).length, bez = T.filter(t => !t.misto).length, kus = (q, slova) => `<span><svg viewBox="-.33 -.33 .66 .66" aria-hidden="true"${hrac ? ` style="color:${barva(hrac)};--pismo:${pismo(hrac)}"` : ''}>${ZNAK[q]}</svg>${tvar(n(q), ...slova)}</span>`
+    return kus('ok', ['povedený', 'povedené', 'povedených']) + kus('zkazeny', ['zkažený', 'zkažené', 'zkažených']) + (n('neubraneny') ? kus('neubraneny', ['neubráněný', 'neubráněné', 'neubráněných']) : '') + '<span><b>S</b>podání<b>R</b>příjem<b>A</b>útok</span>' + (bez ? `<span>${bez} bez polohy</span>` : '') }
+  const mapa = { vymena, postaveni: teplo, dopady, doteky }[rezim], sHracem = ['postaveni', 'doteky'].includes(rezim), slapy = { vymena: r.slapano, dopady: D.slapano }[rezim]
+  const sipka = (d, o, n) => `<button data-krok="${o}" aria-label="${n}"${V[vybrana + o] ? '' : ' disabled'}>${ikona(d)}</button>`
+  $('#rozslap').style.cssText += slapy ? `;-webkit-mask-image:url(${slapy});mask-image:url(${slapy});visibility:visible` : ';visibility:hidden'
+  $('#kresba').innerHTML = `<svg class="hriste" viewBox="-2 -3 12 22" role="img" aria-label="${{ vymena: `Pohyb hráčů a míče ve výměně ${vybrana + 1}`, postaveni: 'Kde hráči během výměn stáli', dopady: 'Kam v zápase padal míč přímo z útoku', doteky: 'Kde hráči stáli při povedených a zkažených dotecích' }[rezim]}">
+    <defs>${SLAPOTA}${ID.map(k => `<filter id="b${k}" x="0" y="0" width="1" height="1"><feFlood style="flood-color:var(--${k})"/><feComposite in2="SourceAlpha" operator="in"/></filter>`).join('')}</defs>
+    
+    <rect width="8" height="16" fill="none" stroke="var(--lajna)" stroke-width=".09"/>
+    ${rezim === 'postaveni' ? mapa() : ''}
+    <path d="M-40 8H9" stroke="var(--sit)" stroke-width=".15"/><circle cx="9" cy="8" r=".2" fill="var(--mic)"/>
+    ${rezim === 'postaveni' ? '' : mapa()}</svg>
+    <div class="popis"><div>${vym ? `<h2>Výměna ${zeZ(vybrana + 1, V.length)}</h2><p>${cas(r.cas)} · ${r.pridany ? r.rucne : vypocet ? r.rucne ?? `jistota ${Math.round(100 * r.jistota)} %` : `${cislo(r.delka, 1)} s · ${podrobne(r)}`}</p>${vypocet && !r.rucne ? `<p>${esc(r.duvod.split('; ').pop().replace(/(\d)\.(\d)/g, '$1,$2').replace(', ROZPOR', ', dopad říkal opak'))}</p>` : ''}` : rezim === 'dopady' ? `<h2>Kam padal míč</h2><p>${zUtoku ? `Jen přímo z útoku, ${zeZ(zUtoku, V.length)} výměn` : 'Žádný viděný dopad přímo z útoku'}</p>` : rezim === 'doteky' ? `<h2>${hrac ? 'Doteky, ' + esc(J[hrac]) : 'Doteky všech hráčů'}</h2><p class="klic">${klic()}</p>` : `<h2>${hrac ? esc(J[hrac]) : 'Kde hráči stáli'}</h2><p>${hrac ? `Naběháno ${cislo(D.metry[hrac])} m` : 'Od podání do konce výměny, celý zápas'}</p>`}</div>${vym ? sipka('m15 18-6-6 6-6', -1, 'Předchozí výměna') + sipka('m9 18 6-6-6-6', 1, 'Další výměna') : ''}</div>
+    <div class="spodek"><div class="rezim">${[['vymena', 'Výměna'], ['postaveni', 'Postavení'], ['dopady', 'Dopady'], ['doteky', 'Doteky']].map(([q, n]) => `<button data-r="${q}" aria-pressed="${q === rezim}">${n}</button>`).join('')}</div>${vym && D.film ? `<button data-video aria-label="Přehrát výměnu" title="Přehrát výměnu">${ikona('M7 4.5v15l12-7.5z')}<span>Přehrát<i> výměnu</i></span></button>` : ''}</div>`
+  document.querySelectorAll('.bod').forEach(b => b.setAttribute('aria-pressed', vym && +b.dataset.v === vybrana))
+  document.querySelectorAll('.vymeny tbody tr').forEach(b => b.setAttribute('aria-current', vym && +b.dataset.v === vybrana))
+  document.querySelectorAll('[data-h]').forEach(b => b.setAttribute('aria-pressed', sHracem && b.dataset.h === hrac))
+}
+
+uvod(); pas(); tabulky(); kurt(); document.title = titulek(); tema(vzhled)
+function klik(e) {
+  const b = e.target.closest('[data-v],[data-krok],[data-r],[data-h],[data-pas],[data-jmena],[data-oprava],[data-skore],[data-bod],[data-video],#tema,#cela'); if (!b) return
+  const d = b.dataset
+  if (d.oprava) return oprava(d.oprava)
+  if (d.skore) return skoreO(+d.t, +d.skore)
+  if (d.bod) { const i = +b.parentNode.dataset.v; return V[i].vitez === +d.bod ? prepocitej(i) : zmenBod(i, +d.bod) }
+  if ('jmena' in d) return jmena()
+  if ('video' in d) return prehraj()
+  if (b.id === 'cela') return cela()
+  if (b.id) return prepniVzhled()
+  if (d.pas) return posun(cil + d.pas * $('.pas').clientWidth)
+  if (d.v) { vybrana = +d.v; rezim = 'vymena' } else if (d.krok) vybrana += +d.krok; else if (d.r) { rezim = d.r; if (d.r === 'postaveni') hrac = null } else { hrac = hrac === d.h && ['postaveni', 'doteky'].includes(rezim) ? null : d.h; if (rezim !== 'doteky') rezim = 'postaveni' }
+  const znovu = b.closest('#kresba,.zisk') && ['krok', 'r', 'h'].find(q => q in d)      // tlačítka na kurtu se kreslí znovu, výběr na nich zůstane
+  kurt(); if (rezim === 'vymena') ukazVybranou(); if (znovu) $(`:is(#kresba,.zisk) [data-${znovu}="${d[znovu]}"]`).focus()
+  if (d.krok && $('#video')) prehraj()
+}
+addEventListener('click', klik)
+// kam míč po doteku letěl: k dalšímu hráči, po posledním doteku na místo dopadu; když to kamera neviděla, šipka není
+function let_(v, j) {
+  const r = V[v], [x, y] = r.doteky[j], dal = j + 1 < r.doteky.length, c = dal ? r.doteky[j + 1] : r.dopad; if (!c) return null
+  const L = Math.hypot(c[0] - x, c[1] - y), u = (c[0] - x) / L, w = (c[1] - y) / L, od = L < 1 ? 0 : .36, po = L - (L < 1 ? 0 : dal ? .4 : .32), B = (d, s) => `${(x + u * d - w * s).toFixed(2)} ${(y + w * d + u * s).toFixed(2)}`
+  const d = `M${B(od, 0)}L${B(po, 0)}M${B(po - .32, .22)}L${B(po, 0)}L${B(po - .32, -.22)}`, [typ, jak] = r.hodnoceni[j + 1] || []
+  $('.hriste').insertAdjacentHTML('beforeend', `<g class="let"><path d="${d}" stroke="var(--obrys)" stroke-width=".2"/><path d="${d}" stroke="var(--mic)" stroke-width=".09"/><g transform="translate(${c[0]} ${c[1]})"${dal ? ` style="color:${barva(r.kdo[j + 1])};--pismo:${pismo(r.kdo[j + 1])}"` : ''}>${dal ? rezim === 'vymena' ? sPismenem(j + 2, 'ok') : znak({ typ, jak }) : '<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" stroke="var(--mic)" stroke-width=".09"/>'}</g></g>`)
+  $('.hriste').classList.add('leti'); return w
+}
+function uklid() { $('.bublina')?.remove(); $('.let')?.remove(); $('.hriste')?.classList.remove('leti') }
+$('#kresba').addEventListener('mouseover', e => {
+  uklid(); const m = e.target.closest('.znacka'); if (!m) return
+  const v = +(m.dataset.v ?? vybrana), j = m.dataset.j, r = V[v], b = document.createElement('div'), smer = j ? let_(v, +j) : 0, K = $('.kurt').getBoundingClientRect(), Z = m.getBoundingClientRect()
+  b.className = 'bublina'; b.innerHTML = `${esc(m.dataset.popis)}${smer === null ? '<small>Kam míč letěl, není vidět</small>' : ''}<small>${rezim === 'vymena' ? `Dotek ${zeZ(+j + 1, r.doteky.length)}` : `Výměna ${v + 1}, ${r.skore.join(':')}`}</small>`; $('#kresba').append(b)
+  const nad = Z.top - K.top - b.offsetHeight - 6, pod = Z.bottom - K.top + 6, y = smer < 0 && pod + b.offsetHeight < K.height - 8 ? pod : nad      // popisek je na druhé straně, než kam vede šipka
+  b.style.left = Math.max(8, Math.min(K.width - b.offsetWidth - 8, Z.left - K.left + Z.width / 2 - b.offsetWidth / 2)) + 'px'; b.style.top = (y < 8 ? Z.bottom - K.top + 6 : y) + 'px'
+})
+$('#kresba').addEventListener('mouseleave', uklid)
+addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-v]')) klik(e) })
+// kurt vedle textu ukazuje to, co se zrovna čte: u týmů a hráčů postavení, jinak výměnu; dopady a doteky si vybral člověk, ty zůstanou
+const o = new IntersectionObserver(E => E.forEach(e => { if (!e.isIntersecting || !vedle() || ['dopady', 'doteky'].includes(rezim) || $('#jmena') || $('#video') || vypocet) return; const n = ['tymy', 'hraci'].includes(e.target.id) ? 'postaveni' : 'vymena'; if (n !== rezim) { rezim = n; hrac = null; kurt() } }), { rootMargin: '-50% 0px -50% 0px' })
+document.querySelectorAll('#uvod,#tymy,#hraci,#vymeny').forEach(x => o.observe(x))
+</script>
+</body>
+</html>
