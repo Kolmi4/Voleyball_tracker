@@ -3,7 +3,8 @@
 Automatické skóre a statistiky z videa beachvolejbalu. Stav: fáze 0 (ověření).
 
 ## Nový zápas jedním příkazem
-    python src/zpracuj.py out/nove/<zápas>
+    python src/zpracuj.py out/nove/<zápas>            # přesně, 1 až 1,3 minuty na minutu záznamu
+    python src/zpracuj.py out/nove/<zápas> --rychle   # menší model, stíhá zhruba skutečný čas
 
 Ve složce musí být `rohy.json`: `{"video": "celá cesta k videu", "cas": 15.35, "roh": [[144, 626], [1175, 614], [748, 365], [520, 367]]}`. Rohy jsou bližší levý, bližší pravý, vzdálenější pravý, vzdálenější levý, ve snímku vysokém 720, a platí pro obraz v čase `cas` (sekundy).
 - Výřezy pro detektor, pro míč a masku hráčů si odvodí z rohů (`z_rohu` v `zaber.py`). Ručně zadané hodnoty v `ZABERY` platí dál pro jednotlivé skripty níže; místo jména záběru jde do `ZABER` dát i cestu k `rohy.json`.
@@ -23,7 +24,8 @@ Srovnání s ručně zadanými hodnotami proti ručnímu zápisu:
 
 - Doteky navíc uvnitř výměn: na IMG_8860 tři ručně i z rohů, na IMG_8862 taky, na IMG_8861 žádný.
 - Hráči se hledají na každém třetím snímku a míč detektorem jen tam, kde ho samotný pohyb nemá jistý (12 až 35 % snímků). Proti dřívější pomalé verzi se výsledek v tabulce nezhoršil.
-- Rohy posunuté náhodně o 1 až 2 body (měřeno na pomalé verzi, na zrychlené ještě ne): na IMG_8861 (20 pokusů) a IMG_8862 (12) se nezměnilo nic, na IMG_8860 (12) se jednou spletl hráč u jednoho doteku.
+- S `--rychle` sedí doteky i hráči 22/22, 16/16 a 13/17 (IMG_8861, 8862, 8860), vítězové všichni, míč 176/188 a 99/103. V `udalosti.json` je `rychle`, ať se pozná, čím se počítalo.
+- Rohy posunuté náhodně o 1 až 2 body (12 pokusů na video): na IMG_8861 a IMG_8862 se nezměnilo nic, na IMG_8860 se třikrát spletl hráč u jednoho doteku. Výměny a vítězové drželi vždy.
 - Násobky v `z_rohu` jsou ověřené jen na těchto třech videích, která jsou natočená ze stejné vzdálenosti. Při jiném postavení kamery výsledek zkontrolovat.
 
 ## Fáze 0: ověření na IMG_8861 (snímky 240-689, 15 s)
@@ -31,7 +33,7 @@ Kontext, stav a další kroky jsou v `HANDOFF.md`.
 
 Závislosti: FFmpeg v PATH a `pip install opencv-python-headless numpy` plus jeden z balíčků:
 `onnxruntime-directml` (Windows, GPU přes DirectML, stačí běžný ovladač), `onnxruntime-gpu` (NVIDIA CUDA) nebo `onnxruntime` (jen CPU).
-Detektor si GPU vybere sám a vypíše, na čem běží. Váhy: `weights/yolox_m.onnx` (YOLOX release 0.1.1rc0, Apache-2.0).
+Detektor si GPU vybere sám a vypíše, na čem běží. Váhy: `weights/yolox_m.onnx`, pro rychlý režim `weights/yolox_s.onnx` (YOLOX release 0.1.1rc0, Apache-2.0).
 Složky `data/raw`, `data/frames`, `weights` a `out` je potřeba předem vytvořit.
 
     ffmpeg -i data/raw/IMG_8861.MOV -fps_mode passthrough -start_number 0 -qscale:v 2 data/frames/%05d.jpg

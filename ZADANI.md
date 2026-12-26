@@ -47,16 +47,17 @@ Stav: **funguje** = v základu běží, ověřené jen na krátkých videích; *
 ## Rychlost teď
 Celý zápas jedním příkazem (`src/zpracuj.py`) na stolním počítači s GTX 1660, 1080p, 30 snímků/s. Běží s nízkou prioritou a nejvýš na čtyřech jádrech, aby šel počítač dál používat.
 
-| | Záznam | Výpočet | Dřív |
-|---|---|---|---|
-| IMG_8862 | 47,8 s | 51 s | 431 s |
-| IMG_8861 | 61,7 s | 73 s | 519 s |
-| IMG_8860 | 104,6 s | 156 s | neměřeno |
+| | Záznam | Přesně | Rychle (menší model) | Dřív |
+|---|---|---|---|---|
+| IMG_8862 | 47,8 s | 46 s | 40 s | 431 s |
+| IMG_8861 | 61,7 s | 67 s | 51 s | 519 s |
+| IMG_8860 | 104,6 s | 137 s | 102 s | neměřeno |
 
-- Tedy 1,1 až 1,5 minuty na minutu záznamu. Živě to ještě nestíhá.
-- Zápas na 45 minut vychází zhruba na hodinu. Dopočítáno z krátkých videí, delší záznam ještě neběžel.
-- IMG_8860 s odstraněným pohybem kamery (napodobený stativ): 145 s, stativ sám tedy moc nezrychlí.
-- Zkusit dál: úspornější detektor (poloviční přesnost čísel nebo menší YOLOX), obojí znamená něco stáhnout.
+- Přesný výpočet trvá 1 až 1,3 minuty na minutu záznamu. Rychlý stíhá skutečný čas, na IMG_8860 jen těsně, a přehlédne tam o dva doteky ze 17 víc.
+- Záměr: živě rychle, po zápase přepočítat přesně.
+- Zápas na 45 minut vychází přesně zhruba na hodinu. Dopočítáno z krátkých videí, delší záznam ještě neběžel.
+- IMG_8860 s odstraněným pohybem kamery (napodobený stativ): 145 s místo 156 s (ještě před poslední úpravou), stativ sám tedy moc nezrychlí.
+- Model s poloviční přesností čísel (fp16) je na GTX 1660 pomalejší, 31 místo 27 ms na výřez.
 
 Na IMG_8860 tvořily výměny asi pětinu záznamu, takže na dopočítání zbývají pauzy.
 
