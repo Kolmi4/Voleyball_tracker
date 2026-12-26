@@ -19,11 +19,12 @@
 .zalozky{height:96px;padding-left:16px;display:flex;align-items:center;gap:28px;font-size:28px;line-height:36px}.zalozky h1{font-size:inherit}
 .zalozky a{color:var(--text3);transition:color .15s var(--krivka)}.zalozky a:hover{color:var(--text)}
 .zalozky button{margin-left:auto;height:40px;padding:0 16px;border-radius:10px;background:var(--zvednute);color:var(--text2);font-size:15px;line-height:22px;transition:color .15s var(--krivka)}.zalozky button:hover{color:var(--text)}
-.mrizka{display:grid;grid-template-columns:52px minmax(72px,132px) minmax(168px,1fr) repeat(6,minmax(66px,112px));column-gap:clamp(10px,1.05vw,20px);align-items:center;padding:0 16px}
+.mrizka{display:grid;grid-template-columns:22px 52px minmax(64px,132px) minmax(168px,1fr) repeat(6,minmax(64px,112px));column-gap:clamp(10px,1.6vw - 10.5px,20px);align-items:center;padding:0 16px}
 .zahlavi{height:44px;color:var(--text2);font-size:clamp(13px,1vw,14px);line-height:18px;text-wrap:balance}
 .zahlavi button{justify-self:end;display:flex;align-items:center;gap:4px;min-height:40px;text-align:right;transition:color .15s var(--krivka)}.zahlavi button:hover,.zahlavi [aria-pressed=true]{color:var(--text)}
 .zahlavi [aria-pressed=true]::after{content:"";border:4px solid transparent;border-top-color:var(--sit);margin-top:4px}
 .clovek{height:152px;border-radius:16px;transition:background-color .15s var(--krivka)}.clovek[aria-current=true]{background:var(--zvednute)}
+.poradi{color:var(--text2);font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .listky{display:grid;gap:14px;font-size:44px}
 .listek{position:relative;height:48px;display:grid;place-items:center;border-radius:4px;background:var(--list);color:var(--list-cislo);box-shadow:0 3px 0 -1px var(--list-pod);font-stretch:75%;font-weight:600;letter-spacing:-.02em;line-height:1}
 .listek b{font-weight:inherit;position:relative;top:.07em}
@@ -43,7 +44,7 @@
 .hraci-vyber{display:flex;gap:2px;min-width:0;margin-right:auto;padding:4px;border-radius:12px;background:var(--zvednute);overflow-x:auto;scrollbar-width:none}
 .hlava .hraci-vyber a{flex:none;margin:0;padding:0 14px;border-radius:8px}.hraci-vyber a[aria-current=true]{background:color-mix(in srgb,var(--zvednute) 88%,var(--text));color:var(--text)}
 .hlava>*{flex:none}.hlava>.hraci-vyber{flex:0 1 auto}
-.dve dl{width:148px}
+.dve dl{width:148px}@media (max-width:1340px){.dve{column-gap:16px}.dve dl{width:128px}.pul .dve dt{font-size:14px}}      /* dvě čísla vedle sebe i v menším okně */
 .zisk td small{font-size:inherit}
 .bod small{font-size:inherit}@media (max-height:700px){.bod small{display:none}}
 .popis .smery{display:flex;flex-wrap:wrap;gap:0 14px}.smery span{display:flex;align-items:center;gap:6px;white-space:nowrap}.smery svg{width:26px;height:10px;overflow:visible}
@@ -88,12 +89,13 @@ const SLOUPCE = [
   ['nejPodani', 'Nejrychlejší podání', h => h.podani.length ? [cislo(h.nejPodani), 'km/h'] : ['–', h.s.podani ? 'nezměřeno' : 'bez podání']],
   ['metry', 'Naběháno', h => [cislo(h.metry), 'metrů']]]
 
+// pořadí platí pro sloupec, podle kterého se zrovna řadí; kdo v něm nic nemá, místo nedostane
 function seznam() {
   const P = H.map((h, i) => i).sort((a, b) => razeni === 'winrate' ? a - b : (razeni === 'chyby' ? 1 : -1) * (H[a][razeni] - H[b][razeni]) || a - b)
   const odkazy = Z => Z.map(z => `<a href="${esc(z.odkaz)}">${esc(den(z))}</a>`).join(', '), bez = D.chybi.filter(z => !z.dva.length), dva = D.chybi.filter(z => z.dva.length)
   $('#levo').innerHTML = `<main class="seznam"><header class="zalozky"><a href="/">Zápasy</a><h1>Hráči</h1><button id="tema"></button></header>` +
-    (H.length ? `<div class="mrizka zahlavi"><span></span><span></span><span>Výhry nad sítí, prohry pod ní</span>${SLOUPCE.map(([k, t]) => `<button data-raz="${k}" aria-pressed="${k === razeni}">${t}</button>`).join('')}</div>` : '') +
-    P.map(i => { const h = H[i]; return `<a class="mrizka clovek" href="${adresa(h)}" data-i="${i}" aria-current="${i === kdo}"><div class="listky"><div class="listek vyhry" role="img" aria-label="Výhry ${h.vyhry}"><b>${h.vyhry}</b></div><div class="listek prohry" role="img" aria-label="Prohry ${h.prohry}"><b>${h.prohry}</b></div></div>
+    (H.length ? `<div class="mrizka zahlavi"><span></span><span></span><span></span><span>Výhry nad sítí, prohry pod ní</span>${SLOUPCE.map(([k, t]) => `<button data-raz="${k}" aria-pressed="${k === razeni}">${t}</button>`).join('')}</div>` : '') +
+    P.map((i, n) => { const h = H[i]; return `<a class="mrizka clovek" href="${adresa(h)}" data-i="${i}" aria-current="${i === kdo}"><span class="poradi">${h[razeni] < 0 ? '–' : `${n + 1}.`}</span><div class="listky"><div class="listek vyhry" role="img" aria-label="Výhry ${h.vyhry}"><b>${h.vyhry}</b></div><div class="listek prohry" role="img" aria-label="Prohry ${h.prohry}"><b>${h.prohry}</b></div></div>
       <div><h2>${esc(h.jmeno)}</h2><p>${tvar(h.zapasy.length, 'zápas', 'zápasy', 'zápasů')}</p></div><div class="snura"></div>${SLOUPCE.map(([k, , f]) => { const [a, b] = f(h); return `<div class="udaj${k === razeni ? ' raz' : ''}"><b${a === 0 || a === '–' ? ' class="nic"' : ''}>${a}</b><small>${b}</small></div>` }).join('')}</a>` }).join('') +
     (H.length ? '' : '<p>Zatím tu nikdo není. Hráči se objeví, jakmile u zápasu vyplníte jména.</p>') +
     (bez.length ? `<p>Nejsou tu všichni, jména chybí u zápasů: ${odkazy(bez)}</p>` : '') + (dva.length ? `<p>Dva hráči se stejným jménem se nepočítají, odlište je u zápasů: ${odkazy(dva)}</p>` : '') +

@@ -59,7 +59,9 @@ h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
 .novy.nad{border-color:var(--sit);background:var(--zvednute)}
 .pracuje .prubeh::before{background:var(--linka)}
 .prubeh>em{position:absolute;left:0;top:50%;height:4px;margin-top:-2px;background:var(--sit)}
-.pracuje p{position:absolute;left:0;top:calc(50% + 20px);color:var(--text2)}.pracuje p+p{top:auto;bottom:calc(50% + 20px);color:var(--text);font-size:18px}
+.pracuje{grid-template-columns:64px calc(20px + 32px*var(--cifer)) minmax(120px,220px) minmax(0,1fr) 144px}
+.pracuje p{position:absolute;left:0;right:0;top:calc(50% + 20px);color:var(--text2);line-height:20px;overflow-wrap:anywhere}.pracuje .co{top:auto;bottom:calc(50% + 20px);color:var(--text);font-size:18px}
+.akce{display:grid;gap:8px}.akce .tlacitko:not(.hlavni){background:color-mix(in srgb,var(--text) 10%,transparent)}
 
 .kurt{position:sticky;top:0;height:100svh;min-height:600px;overflow:hidden;background:var(--pisek);color:var(--na-pisku)}
 .pisek{position:absolute;background:var(--pisek) center/cover;background-blend-mode:hard-light}
@@ -70,6 +72,35 @@ h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
 .kurt svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .kurt text{font-size:.46px;font-weight:600;text-anchor:middle;dominant-baseline:central;fill:var(--na-pisku);stroke:var(--pisek);stroke-width:.16px;paint-order:stroke}
 .popis{position:absolute;inset:20px 24px auto}.popis h2{font-size:18px;line-height:24px;color:var(--na-pisku);font-weight:500;padding:0}.popis p{font-size:14px;line-height:20px;color:var(--na-pisku2)}
+
+/* nový zápas: rohy kurtu se naklikají do záběru, vpravo je vidět, který je na řadě */
+[hidden]{display:none!important}
+.rohy{padding:0 32px 0 40px;--sirka:min(100%,calc((max(100svh,600px) - 208px)*var(--pomer)))}
+.rohy header{height:64px;display:flex;align-items:center;gap:20px;color:var(--text2)}
+.rohy header a{height:32px;display:flex;align-items:center;gap:4px;margin-left:-6px;transition:color .15s var(--krivka)}.rohy header a:hover{color:var(--text)}
+.rohy h1{font-size:15px}.rohy header p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rohy header h1{color:var(--text)}
+.ukol{height:68px;padding-top:12px;display:flex;align-items:baseline;gap:16px}
+.ukol h2{font-size:24px;line-height:32px;color:var(--text);font-weight:500;padding:0;white-space:nowrap}.ukol p{color:var(--text2)}
+.zaber{position:relative;width:var(--sirka);aspect-ratio:var(--pomer);touch-action:none;user-select:none}
+.zaber.klika{cursor:crosshair}
+.zaber video{display:block;width:100%;height:100%;border-radius:12px;background:var(--zvednute)}
+.zaber svg{position:absolute;inset:0;width:100%;height:100%;border-radius:12px;overflow:hidden;pointer-events:none}
+.cara{fill:none;stroke:#fff6de;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}.cara.stin{stroke:rgba(20,21,22,.55);stroke-width:5}
+.cara.mriz{stroke-width:1;opacity:.45}.cara.sit{stroke:var(--sit)}
+.roh{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;border:2.5px solid #fff6de;box-shadow:0 0 0 1.5px rgba(20,21,22,.55),inset 0 0 0 1.5px rgba(20,21,22,.55);cursor:grab;transition:border-color .15s var(--krivka)}
+.roh:hover,.roh.drzi,.roh:focus-visible{border-color:var(--sit)}.roh.drzi{cursor:grabbing}
+.lupa{position:absolute;width:176px;height:176px;border-radius:50%;overflow:hidden;border:3px solid #fff6de;box-shadow:0 8px 24px rgba(0,0,0,.4);pointer-events:none;z-index:2;background:var(--zvednute)}
+.lupa canvas{display:block;width:100%;height:100%}.lupa svg{border-radius:0}
+.dole{width:var(--sirka);height:76px;display:flex;align-items:center;gap:24px}.dole p,.dole button{white-space:nowrap}.dole p{color:var(--text2)}
+.casy{flex:1;min-width:0;display:flex;align-items:center;gap:12px;color:var(--text2);font-variant-numeric:tabular-nums}.casy b{font-weight:500;color:var(--text)}
+.casy input{flex:1;min-width:0;appearance:none;height:24px;background:none;cursor:pointer}
+.casy input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--sit) var(--p),var(--linka) var(--p))}
+.casy input::-webkit-slider-thumb{appearance:none;width:8px;height:20px;margin-top:-8px;border-radius:3px;background:var(--kul)}
+.casy input::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--sit) var(--p),var(--linka) var(--p))}
+.casy input::-moz-range-thumb{width:8px;height:20px;border:0;border-radius:3px;background:var(--kul)}
+.tlacitko[disabled]{opacity:.35;cursor:default}
+.kurt .kamera{font-size:.42px;font-weight:500;stroke:none;fill:var(--na-pisku2)}
 </style>
 </head>
 <body>
@@ -77,6 +108,12 @@ h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
   <main class="seznam">
     <header class="hlava"><h1>Zápasy</h1><a href="/hraci">Hráči</a><button class="tlacitko" id="tema"></button></header>
     <div id="seznam"></div>
+  </main>
+  <main class="rohy" hidden>
+    <header><a href="/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Zápasy</a><h1>Nový zápas</h1><p></p></header>
+    <div class="ukol" aria-live="polite"><h2></h2><p></p></div>
+    <div class="zaber"><video muted playsinline preload="auto" aria-label="Záběr z videa"></video><svg aria-hidden="true"></svg><div class="lupa" hidden><canvas width="340" height="340"></canvas><svg viewBox="-88 -88 176 176" aria-hidden="true"></svg></div></div>
+    <div class="dole"><label class="casy"><b></b><input type="range" min="0" step="any" aria-label="Čas ve videu"><span></span></label><p></p><button class="tlacitko hlavni">Uložit zápas</button></div>
   </main>
   <aside class="kurt" aria-label="Kurt shora"><div class="pisek" id="out"></div><div class="vyrez"><div class="pisek" id="hriste"></div><div class="pisek" id="rozslap"></div></div><div id="kresba"></div></aside>
 </div>
@@ -90,28 +127,48 @@ const doba = t => t === null ? '' : `${Math.floor(t / 60)}:${String(Math.floor(t
 const den = c => !c ? 'Bez data' : new Date(c).toLocaleDateString('cs', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const cifer = Math.max(1, ...Z.flatMap(z => z.skore).map(n => String(n).length))
 const listy = S => `<div class="listy">${S.map(n => `<div class="cislo"><i></i><i></i><b>${n}</b></div>`).join('')}</div>`
-const jmena = z => ['A', 'B'].map((p, t) => `<div${z.hotovo === undefined && z.skore[t] > z.skore[1 - t] ? ' class="vic"' : ''}>${esc(z.jmena[p + 1])} a ${esc(z.jmena[p + 2])}</div>`).join('')
+const jmena = z => ['A', 'B'].map((p, t) => `<div${!z.stav && z.skore[t] > z.skore[1 - t] ? ' class="vic"' : ''}>${esc(z.jmena[p + 1])} a ${esc(z.jmena[p + 2])}</div>`).join('')
 
-function radek(z, i) {
-  const pracuje = z.hotovo !== undefined
-  return `<a class="radek${pracuje ? ' pracuje' : ''}" ${pracuje ? '' : `href="${esc(z.odkaz)}"`} data-i="${i}" aria-label="Zápas ${kdy(z)}, ${pracuje ? 'zpracovává se' : z.skore.join(':')}">
-    <div class="cas"><b>${kdy(z)}</b>${doba(z.delka)}</div>${listy(pracuje ? ['', ''] : z.skore)}<div class="tymy">${jmena(z)}</div>
-    <div class="prubeh" aria-hidden="true">${pracuje ? `<em style="width:${z.hotovo}%"></em><p>Zbývá asi ${z.zbyva} min</p><p>Zpracovává se, ${z.hotovo} %</p>` : z.body.map(b => b === null ? '' : `<span class="${'ab'[b]}"></span>`).join('')}</div></a>`
+const dlouho = m => { const r = m < 59.5 ? Math.max(1, Math.round(m)) : Math.round(m / 10) * 10; return r < 60 ? `${r} min` : `${Math.floor(r / 60)} h${r % 60 ? ` ${r % 60} min` : ''}` }
+let jiste = null, potiz = null, casovac      // zápas, u kterého se čeká na potvrzení zastavení, a zápas, u kterého se poslední klik nepovedl
+// [nadpis, popis, tlačítka] zápasu, který ještě nemá výsledky
+function vypocet(z) {
+  const jiny = Z.find(y => y !== z && y.stav === 'bezi'), tl = (co, t, h) => `<button class="tlacitko${h ? ' hlavni' : ''}" data-co="${co}">${t}</button>`, rohy = tl('rohy', 'Upravit rohy'), ne = potiz === z.zapas && 'Nepovedlo se to, zkuste to znovu'
+  if (z.stav === 'bezi') return [`Počítá se, ${z.hotovo} %`, ne || (jiste === z.zapas ? 'Příště by začal od začátku' : z.zbyva === null ? 'Odhad času bude za chvíli' : `Zbývá asi ${dlouho(z.zbyva)}`), tl('zastavit', jiste === z.zapas ? 'Opravdu zastavit' : 'Zastavit')]
+  const [n, p, t] = { ceka: ['Čeká na výpočet', `Zabere asi ${dlouho(z.delka * 1.5 / 60)}`, 'Spočítat zápas'], chyba: ['Výpočet se nepovedl', z.chyba, 'Zkusit znovu'], preruseno: ['Výpočet se přerušil', 'Začne znovu od začátku', 'Spočítat znovu'] }[z.stav]      // minuta záznamu se počítá nejvýš asi minutu a půl
+  return jiny ? [n, `Spustit půjde, až doběhne zápas ${kdy(jiny)}`, rohy] : [n, ne || p, tl('spocitat', t, true) + rohy]
 }
+function radek(z, i) {
+  const kus = (vpravo, S) => `<div class="cas"><b>${kdy(z)}</b>${doba(z.delka)}</div>${listy(S)}<div class="tymy">${jmena(z)}</div><div class="prubeh"${z.stav ? '' : ' aria-hidden="true"'}>${vpravo}</div>`
+  if (!z.stav) return `<a class="radek" href="${esc(z.odkaz)}" data-i="${i}" aria-label="Zápas ${kdy(z)}, ${z.skore.join(':')}">${kus(z.body.map(b => b === null ? '' : `<span class="${'ab'[b]}"></span>`).join(''), z.skore)}</a>`
+  const [n, p, t] = vypocet(z)
+  return `<div class="radek pracuje" role="group" data-i="${i}" aria-label="Zápas ${kdy(z)}">${kus(`<em style="width:${z.hotovo}%"></em><p class="co">${n}</p><p class="kolik">${esc(p)}</p>`, ['', ''])}<div class="akce">${t}</div></div>`
+}
+// přepíše jen to, co se změnilo, aby tlačítko nezmizelo pod myší
+function ukaz() {
+  Z.forEach((z, i) => {
+    if (!z.stav) return
+    const r = $(`[data-i="${i}"]`), [n, p, t] = vypocet(z), a = r.querySelector('.akce')
+    r.querySelector('em').style.width = z.hotovo + '%'; r.querySelector('.co').textContent = n; r.querySelector('.kolik').textContent = p
+    if (a.dataset.t !== t) { const mel = a.contains(document.activeElement); a.innerHTML = a.dataset.t = t; if (mel) a.firstElementChild.focus() }
+    if (r.ariaCurrent === 'true') kurt(i)
+  })
+}
+const VYZVA = 'Přetáhněte sem video z kamery za koncovou čarou.'
 function seznam() {
   let d = ''
-  $('#seznam').innerHTML = `<div class="radek novy">${listy(['', ''])}<p><strong>Nový zápas</strong><span>Přetáhněte sem video z kamery za koncovou čarou.</span></p><label class="tlacitko hlavni" style="display:grid;place-items:center;cursor:pointer">Vybrat video<input type="file" accept="video/*" hidden></label></div>` +
+  $('#seznam').innerHTML = `<div class="radek novy">${listy(['', ''])}<p><strong>Nový zápas</strong><span>${VYZVA}</span></p><label class="tlacitko hlavni" style="display:grid;place-items:center;cursor:pointer">Vybrat video<input type="file" accept=".mov,.mp4,.m4v" hidden></label></div>` +
     Z.map((z, i) => (den(z.cas) === d ? '' : `<h2>${d = den(z.cas)}</h2>`) + radek(z, i)).join('') + (D.chyby?.length ? `<h2>Nepodařilo se načíst: ${D.chyby.map(esc).join(', ')}</h2>` : '')
 }
+const kresliKurt = (nadpis, popis, navic) => { $('#kresba').innerHTML = `<svg viewBox="-2 -3 12 22" role="img" aria-label="${popis}"><rect width="8" height="16" fill="none" stroke="var(--lajna)" stroke-width=".09"/><path d="M-1 8H9" stroke="var(--sit)" stroke-width=".15"/><circle cx="-1" cy="8" r=".2" fill="var(--mic)"/><circle cx="9" cy="8" r=".2" fill="var(--mic)"/>${navic}</svg><div class="popis"><h2>${nadpis}</h2><p>${popis}</p></div>`; $('#rozslap').style.visibility = 'hidden' }
 // kurt vpravo patří zápasu, na kterém je myš
 function kurt(i) {
   const z = Z[i], r = $('#rozslap').style
   document.querySelectorAll('[data-i]').forEach(x => x.setAttribute('aria-current', +x.dataset.i === i))
-  r.webkitMaskImage = r.maskImage = `url(${z.slapano})`; r.visibility = z.hotovo === undefined ? 'visible' : 'hidden'
   const kriz = z.dopady.map(d => `<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" transform="translate(${d})" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>`).join('')
-  $('#kresba').innerHTML = `<svg viewBox="-2 -3 12 22" role="img" aria-label="Kde se v zápase hrálo a kam padal míč"><rect width="8" height="16" fill="none" stroke="var(--lajna)" stroke-width=".09"/><path d="M-1 8H9" stroke="var(--sit)" stroke-width=".15"/><circle cx="-1" cy="8" r=".2" fill="var(--mic)"/><circle cx="9" cy="8" r=".2" fill="var(--mic)"/>
-    ${z.hotovo === undefined ? kriz + Object.entries(z.stred).map(([k, [x, y]]) => `<text x="${x}" y="${y}">${esc(z.jmena[k])}</text>`).join('') : ''}</svg>
-    <div class="popis"><h2>Zápas ${z.cas ? 'v ' : ''}${kdy(z)}</h2><p>${z.hotovo === undefined ? `${tvar(z.body.length, 'výměna', 'výměny', 'výměn')}, ${z.dopady.length ? 'křížky jsou dopady přímo z útoku' : 'žádný dopad přímo z útoku'}` : 'Kurt se rozšlape, až bude zápas hotový'}</p></div>`
+  kresliKurt(`Zápas ${z.cas ? 'v ' : ''}${kdy(z)}`, !z.stav ? `${tvar(z.body.length, 'výměna', 'výměny', 'výměn')}, ${z.dopady.length ? 'křížky jsou dopady přímo z útoku' : 'žádný dopad přímo z útoku'}` : z.stav === 'bezi' ? 'Počítá se na pozadí, stránka se dá zavřít. Počítač nechte zapnutý.' : 'Kurt se rozšlape, až bude zápas hotový',
+    !z.stav ? kriz + Object.entries(z.stred).map(([k, [x, y]]) => `<text x="${x}" y="${y}">${esc(z.jmena[k])}</text>`).join('') : '')
+  r.webkitMaskImage = r.maskImage = `url(${z.slapano})`; r.visibility = z.stav ? 'hidden' : 'visible'
 }
 let ulozeno; try { ulozeno = localStorage.tema } catch {}      // obě stránky mají stejný vzhled, v otevřeném souboru úložiště být nemusí
 const tema = t => { try { localStorage.tema = t } catch {} document.documentElement.dataset.tema = t; $('#tema').textContent = t === 'tmavy' ? 'Světlý vzhled' : 'Tmavý vzhled' }
@@ -121,12 +178,132 @@ document.documentElement.style.setProperty('--cifer', cifer)
 seznam(); if (Z.length) kurt(0); tema(ulozeno === 'svetly' ? 'svetly' : 'tmavy')
 $('#tema').addEventListener('click', () => tema(document.documentElement.dataset.tema === 'tmavy' ? 'svetly' : 'tmavy'))
 for (const u of ['mouseover', 'focusin']) $('#seznam').addEventListener(u, e => { const x = e.target.closest('[data-i]'); if (x && x.ariaCurrent !== 'true') kurt(+x.dataset.i) })
-// vybrané video zatím jen ukáže, že na něj stránka čeká; dál přijde označení rohů
-const novy = $('.novy'), prijmi = f => { if (f) novy.querySelector('p span').textContent = `${f.name}: dál přijde označení rohů kurtu, ta obrazovka ještě není.` }
-novy.querySelector('input').addEventListener('change', e => prijmi(e.target.files[0]))
-addEventListener('dragover', e => { e.preventDefault(); novy.classList.add('nad') })
-addEventListener('dragleave', e => { if (!e.relatedTarget) novy.classList.remove('nad') })
-addEventListener('drop', e => { e.preventDefault(); novy.classList.remove('nad'); prijmi(e.dataTransfer.files[0]) })
+// nový zápas: záběr se bere rovnou ze souboru v tomhle počítači, na server se kopíruje až hotový s rohy
+const ROHY = ['levý roh u kamery', 'pravý roh u kamery', 'pravý roh vzadu', 'levý roh vzadu'], KURT = [[0, 0], [8, 0], [8, 16], [0, 16]], LUPA = 47      // body jsou ve snímku vysokém 720 jako v zaber.py, LUPA = kolik jich je vidět v lupě
+const vid = $('.zaber video'), posuv = $('.casy input'), ulozit = $('.dole button')
+let N = null, R = [], mys = null, tah = -1, posila = null      // N = otevřené video: {jmeno, soubor nebo null, cas, hotovy}
+const sirka = () => 720 * vid.videoWidth / vid.videoHeight
+const platne = () => R.length === 4 && R.every((a, i) => { const b = R[(i + 1) % 4], c = R[(i + 2) % 4]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) < -100 }) && R[0][1] + R[1][1] > R[2][1] + R[3][1]
+
+// kurt v metrech (vlevo dole u kamery je 0,0) na body snímku
+function homografie(P) {
+  const M = KURT.flatMap(([u, v], i) => { const [x, y] = P[i]; return [[u, v, 1, 0, 0, 0, -u * x, -v * x, x], [0, 0, 0, u, v, 1, -u * y, -v * y, y]] })
+  for (let i = 0; i < 8; i++) {
+    let p = i; for (let r = i; r < 8; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r
+    ;[M[i], M[p]] = [M[p], M[i]]
+    for (let r = 0; r < 8; r++) if (r !== i) { const f = M[r][i] / M[i][i]; for (let k = i; k < 9; k++) M[r][k] -= f * M[i][k] }
+  }
+  const h = M.map((r, i) => r[8] / r[i])
+  return ([u, v]) => { const w = h[6] * u + h[7] * v + 1; return [(h[0] * u + h[1] * v + h[2]) / w, (h[3] * u + h[4] * v + h[5]) / w] }
+}
+function cary(mriz) {
+  if (!platne()) { const P = R.length < 4 && mys ? [...R, mys] : R.length < 4 ? R : [...R, R[0]]; return ['stin', ''].map(t => `<polyline class="cara ${t}" points="${P.join(' ')}"/>`).join('') }
+  const na = homografie(R), usek = (a, b, t) => `<path class="cara ${t}" d="M${na(a)}L${na(b)}"/>`
+  return (mriz ? [2, 4, 6].map(u => usek([u, 0], [u, 16], 'mriz')).join('') + [2, 4, 6, 10, 12, 14].map(v => usek([0, v], [8, v], 'mriz')).join('') : '') +
+    ['stin', ''].map(t => `<polygon class="cara ${t}" points="${R.join(' ')}"/>`).join('') + usek([0, 8], [8, 8], 'stin') + usek([0, 8], [8, 8], 'sit')
+}
+function lupa() {
+  const l = $('.lupa'), P = tah >= 0 ? R[tah] : R.length < 4 ? mys : null; l.hidden = !P; if (!P) return
+  const z = $('.zaber'), w = z.clientWidth, k = w / sirka(), x = P[0] * k, y = P[1] * k, s = vid.videoHeight / 720, g = l.querySelector('canvas').getContext('2d'), o = 176 / LUPA
+  l.style.left = Math.max(0, Math.min(w - 176, x - 88)) + 'px'; l.style.top = (y > 200 ? y - 200 : y + 24) + 'px'
+  g.clearRect(0, 0, 340, 340); g.drawImage(vid, (P[0] - LUPA / 2) * s, (P[1] - LUPA / 2) * s, LUPA * s, LUPA * s, 0, 0, 340, 340)
+  const kriz = 'M-14 0H-5M5 0H14M0-14V-5M0 5V14'
+  l.querySelector('svg').innerHTML = `<g transform="scale(${o}) translate(${-P[0]} ${-P[1]})">${cary(false)}</g><path d="${kriz}" fill="none" stroke="rgba(20,21,22,.6)" stroke-width="4"/><path d="${kriz}" fill="none" stroke="var(--sit)" stroke-width="2"/>`
+}
+function rohy() {
+  const z = $('.zaber'), n = R.length, ok = platne(), t = +posuv.value
+  z.classList.toggle('klika', n < 4); z.querySelector(':scope>svg').innerHTML = cary(true); lupa()
+  ROHY.forEach((jm, i) => {
+    let b = z.querySelector(`[data-roh="${i}"]`)
+    if (i >= n) return b?.remove()
+    if (!b) { z.insertAdjacentHTML('beforeend', `<button class="roh" data-roh="${i}" aria-label="${jm}, posune se šipkami"></button>`); b = z.lastElementChild }
+    b.style.left = R[i][0] / sirka() * 100 + '%'; b.style.top = R[i][1] / 7.2 + '%'; b.classList.toggle('drzi', tah === i)
+  })
+  $('.ukol h2').textContent = n < 4 ? 'Klikněte na ' + ROHY[n] : ok ? 'Leží mřížka na kurtu?' : 'Rohy nesedí na svých místech'
+  $('.ukol p').textContent = n < 4 ? `${n + 1}. ze 4. Když roh není vidět, posuňte čas pod záběrem.` : ok ? 'Kdyby ne, roh se dá myší dotáhnout.' : 'Dotáhněte je tak, aby byly dva u kamery dole a dva vzadu nahoře.'
+  $('.casy b').textContent = doba(t).slice(0, -4); posuv.style.setProperty('--p', 100 * t / posuv.max + '%')
+  ulozit.disabled = !ok || !!posila; if (!posila) $('.dole p').textContent = N.hotovy ? 'Zápas už je spočítaný, uloží se k němu jen rohy' : ''
+  kresliKurt('Rohy kurtu', n < 4 ? 'Žlutý je ten, na který se teď kliká' : 'Všechny čtyři jsou označené', [[0, 16], [8, 16], [8, 0], [0, 0]].map(([x, y], i) => `<g transform="translate(${x} ${y})">${i < n ? '<circle r=".34" fill="var(--mic)"/><path d="m-.14 .01 .1 .1 .18-.2" fill="none" stroke="#fff" stroke-width=".07" stroke-linecap="round" stroke-linejoin="round"/>' : i === n ? '<circle r=".5" fill="var(--sit)" stroke="var(--na-pisku)" stroke-width=".07"/>' : '<circle r=".34" fill="var(--pisek)" stroke="var(--na-pisku2)" stroke-width=".06"/>'}</g>`).join('') +
+    '<g transform="translate(4 17.6)" fill="none" stroke="var(--na-pisku2)" stroke-width=".07" stroke-linejoin="round"><rect x="-.42" y="-.2" width=".84" height=".56" rx=".1"/><path d="M-.2-.2-.12-.36H.12L.2-.2"/><circle cy=".07" r=".16"/></g><text class="kamera" x="4" y="18.4">kamera</text>')
+}
+const vzkaz = t => { $('.novy p span').textContent = t }
+function otevri(n, adresa, body = []) {      // obrazovka se ukáže, až když je jisté, že video má obraz
+  N = n; R = body.map(p => [...p]); mys = null; tah = -1; vzkaz(`${n.jmeno}: otevírá se.`); vid.src = adresa
+}
+function prijmi(f) {
+  if (!f) return
+  const [velikost, hotovy] = D.videa[f.name] ?? [], stejne = velikost === f.size
+  if (!/\.(mov|mp4|m4v)$/i.test(f.name)) return vzkaz(`${f.name} není video. Vyberte soubor MOV nebo MP4.`)
+  if (!stejne && f.size > D.volno) return vzkaz(`${f.name} má ${(f.size / 1e9).toFixed(1).replace('.', ',')} GB a na disku už pro něj není místo.`)
+  otevri({ jmeno: f.name, soubor: stejne ? null : f, hotovy: stejne && hotovy }, URL.createObjectURL(f))
+}
+function zavri() {
+  if (!N) return
+  posila?.abort(); posila = null; N = null; vid.removeAttribute('src'); vid.load()
+  $('.rohy').hidden = true; $('.seznam').hidden = false; vzkaz(VYZVA); $('.novy input').value = ''; if (Z.length) kurt(0); else $('#kresba').innerHTML = ''
+}
+vid.addEventListener('error', () => { if (!N) return; const j = N.jmeno; zpet(); vzkaz(`${j} se v prohlížeči nedá přehrát. V iPhonu pomůže Nastavení, Fotoaparát, Formáty, Nejkompatibilnější.`) })
+vid.addEventListener('loadedmetadata', () => {
+  const j = N.jmeno
+  if (!vid.videoWidth) return vid.dispatchEvent(new Event('error'))
+  if (vid.videoWidth <= vid.videoHeight) { zpet(); return vzkaz(`${j} je natočené na výšku. Kurt se do něj celý nevejde, natočte ho na šířku.`) }
+  $('.seznam').hidden = true; $('.rohy').hidden = false; scrollTo(0, 0); if (location.hash !== '#rohy') history.pushState(0, '', '#rohy')
+  $('.rohy').style.setProperty('--pomer', vid.videoWidth / vid.videoHeight); $('.zaber>svg').setAttribute('viewBox', `0 0 ${sirka()} 720`)
+  $('.rohy header p').textContent = `${j}, ${doba(vid.duration)}`; $('.casy span').textContent = doba(vid.duration).slice(0, -4)
+  posuv.max = vid.duration; vid.currentTime = posuv.value = N.cas ?? vid.duration / 2; rohy()
+})
+vid.addEventListener('seeked', () => N && lupa())
+posuv.addEventListener('input', () => { vid.currentTime = posuv.value; rohy() })
+const zpet = () => location.hash === '#rohy' && !$('.rohy').hidden ? (zavri(), history.back()) : zavri()
+addEventListener('popstate', () => { if (location.hash !== '#rohy') zavri() })
+$('.rohy header a').addEventListener('click', e => { e.preventDefault(); zpet() })
+addEventListener('beforeunload', e => { if (posila) e.preventDefault() })
+
+const bod = e => { const r = $('.zaber').getBoundingClientRect(); return [[e.clientX - r.x, r.width, sirka()], [e.clientY - r.y, r.height, 720]].map(([v, d, m]) => Math.max(0, Math.min(m, v / d * m))) }
+$('.zaber').addEventListener('pointerdown', e => {
+  if (posila || e.button) return
+  const r = e.target.closest('[data-roh]')
+  if (r) { tah = +r.dataset.roh; e.currentTarget.setPointerCapture(e.pointerId) } else if (R.length < 4) { R.push(bod(e)); mys = null }
+  rohy()
+})
+$('.zaber').addEventListener('pointermove', e => { if (tah >= 0) R[tah] = bod(e); else if (R.length < 4 && !posila) mys = e.target.closest('.roh') ? null : bod(e); else return; rohy() })
+$('.zaber').addEventListener('pointerleave', () => { if (mys) { mys = null; rohy() } })
+for (const u of ['pointerup', 'pointercancel']) $('.zaber').addEventListener(u, () => { if (tah >= 0) { tah = -1; rohy() } })
+$('.zaber').addEventListener('keydown', e => {      // jemné doladění po bodu, se Shiftem po deseti
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], i = e.target.dataset.roh
+  if (d && i && !posila) { e.preventDefault(); const k = e.shiftKey ? 10 : 1; R[i] = [Math.max(0, Math.min(sirka(), R[i][0] + d[0] * k)), Math.max(0, Math.min(720, R[i][1] + d[1] * k))]; rohy() }
+})
+ulozit.addEventListener('click', () => {
+  const x = posila = new XMLHttpRequest(), stav = t => { $('.dole p').textContent = t }, chyba = t => { posila = null; rohy(); stav(t) }
+  x.open('POST', '/novy?' + new URLSearchParams({ video: N.jmeno, cas: vid.currentTime, roh: JSON.stringify(R) }))
+  x.upload.onprogress = e => stav(`Kopíruje se video, ${Math.floor(100 * e.loaded / e.total)} %`)
+  x.onload = () => { if (x.status === 200) { posila = null; location.replace('/') } else chyba({ 409: 'Zápas se právě počítá, nejdřív výpočet zastavte', 415: 'V souboru není obraz, který by šel zpracovat', 507: 'Na disku není místo' }[x.status] ?? 'Uložit se nepovedlo') }
+  x.onerror = () => chyba('Uložit se nepovedlo, zkuste to znovu')
+  x.send(N.soubor); posuv.disabled = true; x.onloadend = () => { posuv.disabled = false }; rohy(); stav(N.soubor ? 'Kopíruje se video' : 'Ukládá se')
+})
+$('.novy input').addEventListener('change', e => prijmi(e.target.files[0]))
+// výpočet běží na počítači se serverem, stránka se jen ptá, jak je daleko
+async function zeptej(adresa, volby) {
+  const r = await fetch(adresa, volby).catch(() => null); if (!r?.ok) return false
+  const S = await r.json()
+  if (Z.some(z => z.stav && !S[z.zapas])) { if (!N) location.reload(); return true }      // zápas je hotový, s ním se změní celý seznam
+  for (const z of Z) if (z.stav) Object.assign(z, S[z.zapas])
+  ukaz(); return true
+}
+$('#seznam').addEventListener('click', async e => {
+  const b = e.target.closest('[data-co]'), z = b && Z[b.closest('[data-i]').dataset.i], co = b?.dataset.co; if (!b) return
+  if (co === 'rohy') return otevri({ jmeno: z.video, soubor: null, cas: z.casrohu }, `/zapas/${z.zapas}/video`, z.roh)
+  clearTimeout(casovac); potiz = null
+  if (co === 'zastavit' && jiste !== z.zapas) { jiste = z.zapas; casovac = setTimeout(() => { jiste = null; ukaz() }, 6000); return ukaz() }
+  jiste = null; b.disabled = true
+  if (!await zeptej(`/zapas/${z.zapas}/${co}`, { method: 'POST' })) { potiz = z.zapas; if (!await zeptej('/stav')) ukaz() }
+  b.disabled = false
+})
+setInterval(() => { if (Z.some(z => z.stav === 'bezi')) zeptej('/stav') }, 5000)
+addEventListener('dragover', e => { e.preventDefault(); $('.novy').classList.add('nad') })
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('.novy').classList.remove('nad') })
+addEventListener('drop', e => { e.preventDefault(); $('.novy').classList.remove('nad'); if (!posila) prijmi(e.dataTransfer.files[0]) })
+if (location.hash) history.replaceState(0, '', '/')      // po novém načtení už vybraný soubor není
 </script>
 </body>
 </html>
