@@ -46,7 +46,7 @@ def draha(PL, k, a, b, V):
     ok = np.array([all(o != k or abs(q - s) > 10 for o, s, _ in V) for q in f], bool)
     if ok.sum() < 15: return None
     t = np.arange(a, b + 1); x, y = (np.convolve(np.pad(median(np.interp(t, f[ok], v), 25), 15, 'edge'), G, 'valid')[::KROK] for v in p[ok].T)
-    return np.round(100 * np.stack([8 - x, y], 1)).astype(int).ravel().tolist()
+    return np.round(100 * np.stack([x, 16 - y], 1)).astype(int).ravel().tolist()
 
 def pohyb(PL, r):
     """Časy jsou ve vteřinách od podání. Bod přidaný ručně nemá co přehrát."""

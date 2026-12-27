@@ -11,12 +11,12 @@ def drahy(udalosti, players, zmeneno):
     PL = pickle.load(open(players, 'rb')); out = {}
     for r in json.load(open(udalosti, encoding='utf-8'))['surove']:
         for k, p in polohy(PL, [dict(zacatek=r['zacatek'], konec=r['konec'], otoceno=False)]).items():
-            if len(p['xy']): q = na_hriste('B', p['xy']); o = out.setdefault(k, ([], [])); o[0].append(q); o[1].append(slapano({k: q}))
+            if len(p['xy']): q = na_hriste('A', p['xy']); o = out.setdefault(k, ([], [])); o[0].append(q); o[1].append(slapano({k: q}))
     return {k: (np.concatenate(Q), cely_zapas(M)) for k, (Q, M) in out.items()}
 
 def lety(z, k):
     """Útoky a podání hráče: [druh, jak dopadly, odkud, kam], hráč dole a soupeř nahoře. Kam = další dotek nebo dopad, None = není vidět."""
-    out = []; misto = lambda p: p and ([round(8 - p[0], 2), round(16 - p[1], 2)] if k[0] == 'A' else [p[0], p[1]])
+    out = []; misto = lambda p: p and ([round(8 - p[0], 2), round(16 - p[1], 2)] if k[0] == 'B' else [p[0], p[1]])
     for r in z['vymeny']:
         if r['vitez'] is None: continue                                    # výměna bez vítěze se nepočítá ani ve statistikách
         U = [i for i, (kdo, (typ, _)) in enumerate(zip(r['kdo'], r['hodnoceni'])) if kdo == k and typ in ('útok', 'podání')]

@@ -1,14 +1,13 @@
 // přehrání výměny na kurtu vedle videa: všechno se počítá z času od podání, takže jde videem posouvat kamkoli
-// kurt se otočí jako na videu (tým blíž ke kameře dole) a ve 3D se sklopí; po konci výměny se narovná a zůstane na něm obyčejná mapa
+// ve 3D se kurt sklopí jako na videu; po konci výměny se narovná a zůstane na něm obyčejná mapa
 (() => {
   const SKLON = 47, DALKA = 26, PASKA = 2.43, ZVEDNI = 2      // stupně; vzdálenost oka a výška sítě v metrech; výskok se kreslí dvakrát vyšší, jinak by nebyl na malém kurtu vidět
   const f = n => n.toFixed(2), mez = (a, x, b) => Math.max(a, Math.min(b, x)), hlad = x => { x = mez(0, x, 1); return x * x * (3 - 2 * x) }, ven = x => 1 - (1 - mez(0, x, 1)) ** 3
   const kurtEl = $('.kurt'), deska = $('#deska'), rozslap = $('#rozslap'), vzduch = $('#vzduch'), stopyEl = $('#zem g'), stari = n => [1, .6, .35][n] ?? .22
-  let r = null, M, T, L, S, otoceni = 0, tri = 1, naklon, minule = 0, klic, popisek, puvodni
+  let r = null, M, T, L, S, tri = 1, naklon, minule = 0, klic, popisek, puvodni
   try { tri = +(localStorage.pohled !== '2d') } catch {}
   naklon = tri; $('#zem defs').innerHTML = SLAPOTA
 
-  const otocena = r => ({ ...r, doteky: r.doteky.map(d => d && [8 - d[0], 16 - d[1], d[2]]), dopad: r.dopad && [8 - r.dopad[0], 16 - r.dopad[1]], stopy: Object.fromEntries(ID.map(k => [k, r.stopy[k].map(([x, y, u, t]) => [8 - x, 16 - y, u + 180, t])])) })
   const vyskok = (k, t) => Math.max(0, ...M.vyskoky.filter(s => s.k === k).map(s => ZVEDNI * s.h * (1 - ((t - s.t) / Math.max(.2, Math.sqrt(2 * s.h / 9.81))) ** 2)))
   // výška míče: z doby mezi doteky vyjde, jak vysoko musel letět; nad hlavou začíná výš než z bagru
   const vyskaDoteku = d => (d.j ? d.horem ? 2.3 : .8 : 2.5) + vyskok(d.k, d.t)
@@ -36,18 +35,18 @@
     const [n, p] = j < 0 ? puvodni : [`${j + 1}. dotek ${zeZ('', r.doteky.length).trim()}`, `${velke(r.hodnoceni[j][0])} ${J[r.kdo[j]]}`]; $('.popis h2').textContent = n; $('.popis p').textContent = p
   }
   function kresli(t) {
-    const zpet = hlad((t - r.delka - .5) / .8), hra = 1 - zpet, oto = hlad(otoceni), tau = hlad((t + .95) / .8) * hra * hlad(naklon) * oto, th = SKLON * tau * Math.PI / 180, k0 = 1 + .1 * tau, ty = .1 * tau, klidna = zpet >= 1 && otoceni >= 1
-    deska.style.transform = `translateY(${f(ty / 22 * 100)}%) scale(${f(k0)}) perspective(${f(DALKA / 12 * 100)}cqw) rotateX(${f(SKLON * tau)}deg) rotateZ(${f(180 * oto)}deg)`
+    const zpet = hlad((t - r.delka - .5) / .8), hra = 1 - zpet, tau = hlad((t + .95) / .8) * hra * hlad(naklon), th = SKLON * tau * Math.PI / 180, k0 = 1 + .1 * tau, ty = .1 * tau, klidna = zpet >= 1
+    deska.style.transform = `translateY(${f(ty / 22 * 100)}%) scale(${f(k0)}) perspective(${f(DALKA / 12 * 100)}cqw) rotateX(${f(SKLON * tau)}deg)`
     kurtEl.classList.toggle('hraje', !klidna)
     const ros = klidna ? '' : f(Math.round(20 * mez(0, t / r.delka, 1)) / 20); if (rozslap.style.opacity !== ros) rozslap.style.opacity = ros      // písek se překresluje jen po krocích
     const vsech = M.casy.filter(c => c <= t).length; napis(zpet ? -1 : vsech - 1); if (klidna) return
-    const c = Math.cos(th), s = Math.sin(th), cf = Math.cos(Math.PI * oto), sf = Math.sin(Math.PI * oto)
+    const c = Math.cos(th), s = Math.sin(th)
     // místo na kurtu a výška v metrech -> [x, y na obrazovce, zvětšení, hloubka: záporná je za sítí]
-    const P = (x, y, z = 0) => { const a = (x - 4) * cf - (y - 8) * sf, b = (x - 4) * sf + (y - 8) * cf, h = z * tau, m = DALKA / (DALKA - b * s - h * c) * k0; return [4 + a * m, 8 + (b * c - h * s) * m + ty, m, b] }, xy = p => `${f(p[0])} ${f(p[1])}`
+    const P = (x, y, z = 0) => { const a = x - 4, b = y - 8, h = z * tau, m = DALKA / (DALKA - b * s - h * c) * k0; return [4 + a * m, 8 + (b * c - h * s) * m + ty, m, b] }, xy = p => `${f(p[0])} ${f(p[1])}`
     S.forEach((q, i) => { const v = q <= t; if (stopyEl.children[i].v !== v) { stopyEl.children[i].v = v; stopyEl.children[i].style.opacity = +v } })
     const posl = T.filter(d => d.t <= t).length - 1, leti = L.find(l => t >= l.a.t && t < l.a.t + l.d), stare = i => stari(Math.max(0, posl - i)) * hra + zpet
     let zem = '', vzadu = '', h = '', sit, balon = ''; const predni = []
-    // síť: shora jen páska, při sklopení stojí; neotáčí se, otočená vypadá stejně
+    // síť: shora jen páska, při sklopení stojí
     const Q = (x, z = 0) => { const h = z * tau, m = DALKA / (DALKA - h * c) * k0; return `${f(4 + (x - 4) * m)} ${f(8 - h * s * m + ty)}` }
     if (tau > .02) { let oka = ''; for (let i = 1; i < 25; i++) oka += `M${Q(-1 + i * .4, 1.43)}L${Q(-1 + i * .4, PASKA)}`; for (const v of [1.68, 1.93, 2.18]) oka += `M${Q(-1, v)}L${Q(9, v)}`
       sit = `<g opacity="${f(tau)}"><path d="M${Q(-1)}L${Q(9)}" stroke="#000" stroke-width=".22" opacity=".14"/><path d="${oka}" stroke="#1f170a" stroke-width=".025" opacity=".5"/><path d="M${Q(-1, 1.43)}L${Q(9, 1.43)}" stroke="var(--sit)" stroke-width=".07"/><path d="M${Q(-1)}L${Q(-1, PASKA)}M${Q(9)}L${Q(9, PASKA)}" stroke="var(--mic)" stroke-width=".16" stroke-linecap="round"/></g><path d="M${Q(-1, PASKA)}L${Q(9, PASKA)}" stroke="var(--sit)" stroke-width="${f(.15 - .03 * tau)}"/>`
@@ -81,7 +80,7 @@
       }
       if (tau < .5) { const ma = T[posl]?.k === k; h += `<g opacity="${f(hra * (1 - 2 * tau))}"><circle cx="${f(x)}" cy="${f(y)}" r=".46" fill="${barva(k)}" stroke="var(--obrys)" stroke-width="${ma ? .13 : .07}"/>${ma ? `<text x="${f(x)}" y="${f(y)}" style="--pismo:${pismo(k)};font-size:.5px">${T[posl].j + 1}</text>` : ''}${tau ? '' : jmeno(.92, 1)}</g>` }
     }
-    if (zpet > .5) h += `<g opacity="${f(hlad(2 * zpet - 1))}">${jmenaUStop(otocena(r))}</g>`
+    if (zpet > .5) h += `<g opacity="${f(hlad(2 * zpet - 1))}">${jmenaUStop(r)}</g>`
     const kresliMic = (kde, o) => { const [x, y, m] = P(...kde), [sx, sy] = P(kde[0], kde[1]), v = kde[2], w = .2 + .02 * v; balon = `<g opacity="${f(o)}"><ellipse cx="${f(sx)}" cy="${f(sy)}" rx="${f(w)}" ry="${f(w * (1 - .4 * tau))}" fill="#1f170a" opacity="${f(mez(.16, .5 - .07 * v, .5))}"/>${mic(x, y, .2 * m, t * 260)}</g>` }, d0 = T[0], dn = T.at(-1)
     if (leti) kresliMic(leti.kde((t - leti.a.t) / leti.d), 1)
     else if (d0 && t < d0.t) kresliMic([d0.x, d0.y, 1.2 + (vyskaDoteku(d0) - 1.2) * hlad((t - d0.t + .3) / .3)], hlad((t - d0.t + .9) / .3))      // podávající ho drží a nadhodí
@@ -90,17 +89,16 @@
     vzduch.innerHTML = zem + vzadu + sit + h + predni.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('') + balon
   }
   return {
-    otocena,
     nastav(n) {      // volá se po každém překreslení kurtu; null = na kurtu je obyčejná mapa
       if (!n) { if (r) { kurtEl.classList.remove('hraje'); deska.style.transform = rozslap.style.opacity = vzduch.innerHTML = '' } r = null; return }
-      if (!r) { otoceni = +klid; naklon = tri }
+      if (!r) naklon = klid ? tri : 0      // sklopí se plynule, i když se k přehrávání přejde uprostřed výměny
       r = n; M = r.pohyb; T = r.doteky.flatMap((d, j) => d ? [{ x: d[0], y: d[1], k: d[2], t: M.casy[j], horem: M.horem[j], j }] : []); L = lety(); klic = popisek = null; puvodni = [$('.popis h2').textContent, $('.popis p').textContent]
       S = ID.flatMap(k => r.stopy[k].map(q => q[3] * r.delka)); stopyEl.innerHTML = ID.flatMap(k => r.stopy[k].map((q, i) => noha(q, i))).join('')
     },
     snimek(t, ted) {
       const dt = Math.min(.05, (ted - minule) / 1000) / .6; minule = ted; if (!r) return
-      otoceni = Math.min(1, otoceni + dt); naklon = klid ? tri : naklon + mez(-dt, tri - naklon, dt)
-      const n = `${t} ${otoceni} ${naklon}`; if (n !== klic) { klic = n; kresli(t) }
+      naklon = klid ? tri : naklon + mez(-dt, tri - naklon, dt)
+      const n = `${t} ${naklon}`; if (n !== klic) { klic = n; kresli(t) }
     },
     pohled(n) { tri = n; try { localStorage.pohled = n ? '3d' : '2d' } catch {} document.querySelectorAll('[data-pohled]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.pohled === tri)) },
     prepinac: () => `<div class="rezim pohled" role="group" aria-label="Pohled na kurt">${[[0, '2D', 'Kurt shora'], [1, '3D', 'Nakloněný kurt s postavičkami']].map(([n, t, p]) => `<button data-pohled="${n}" title="${p}" aria-pressed="${n === tri}">${t}</button>`).join('')}</div>`

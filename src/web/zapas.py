@@ -7,8 +7,8 @@ from pohyb import pohyb
 KROK = .6      # rozestup stop v metrech, jen pro kresbu
 
 def na_hriste(k, xy):
-    """Z pohledu vlastní půlky (tak je vrací polohy) na celé hřiště shora: A nahoře, B dole, síť y = 8."""
-    return np.stack([8 - xy[:, 0], 8 - xy[:, 1]] if k[0] == 'A' else [xy[:, 0], 8 + xy[:, 1]], 1)
+    """Z pohledu vlastní půlky (tak je vrací polohy) na celé hřiště shora, otočené jako na videu: A blíž ke kameře dole, B nahoře, síť y = 8."""
+    return np.stack([xy[:, 0], 8 + xy[:, 1]] if k[0] == 'A' else [8 - xy[:, 0], 8 - xy[:, 1]], 1)
 
 def stopy(k, q):
     """Šlépěje po dráze: [x, y, směr ve stupních, čas 0-1]. Chvění na místě stopy nepřidává, protože se měří vzdálenost od poslední."""
@@ -21,7 +21,7 @@ def stopy(k, q):
         d = q[i] - q[body[n-1]]; v = np.linalg.norm(d)
         if v > 1.2: continue                                               # přeskok v dráze, ne krok
         s = .15 * (-1) ** n; out.append([*(q[i] + s * np.array([-d[1], d[0]]) / v), np.degrees(np.arctan2(d[0], -d[1])), i / len(q)])
-    if not out: m = np.median(q, 0); out = [[m[0] - .15, m[1], 180 * (k[0] == 'A'), 0], [m[0] + .15, m[1], 180 * (k[0] == 'A'), 0]]      # stál na místě, čelem k síti
+    if not out: m = np.median(q, 0); out = [[m[0] - .15, m[1], 180 * (k[0] == 'B'), 0], [m[0] + .15, m[1], 180 * (k[0] == 'B'), 0]]      # stál na místě, čelem k síti
     return [[round(float(x), 2) for x in o] for o in out]
 
 def mic(PL, r):
@@ -32,8 +32,8 @@ def mic(PL, r):
         if m is None:
             p = [PL[f][d['kdo']][1] for f in range(d['snimek'] - 15, d['snimek'] + 16) if d['kdo'] in PL.get(f, {})]
             m = np.median(p, 0) if p else None
-        out.append(None if m is None else [round(float(8 - m[0]), 2), round(float(m[1]), 2), d['kdo']])
-    g = r['dopad']; return out, g and [round(8 - g[0], 2), g[1]]
+        out.append(None if m is None else [round(float(m[0]), 2), round(float(16 - m[1]), 2), d['kdo']])
+    g = r['dopad']; return out, g and [g[0], round(16 - g[1], 2)]
 
 def hodnoceni(r):
     """Ke každému doteku [co to bylo, jak dopadl]. Zkažený je právě ten, který statistiky počítají jako chybu, a tou vždycky výměna končí.

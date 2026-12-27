@@ -52,8 +52,8 @@ function stav(i) {
   const cele = i === V.length - 1 && !V.some(r => r.rucne), S = cele ? D.skore : V[i].skore, B = Object.fromEntries(ID.map(k => [k, cele ? { utok: D.hraci[k].utok_body, eso: D.hraci[k].esa } : { utok: 0, eso: 0 }])), C = cele ? D.tymy.map(t => t.chyba) : [0, 0]
   const R = [0, 0]; if (!cele) for (const r of V.slice(0, i + 1)) if (r.vitez !== null) r.rucne ? R[r.vitez]++ : r.zdroj === 'chyba' ? C[r.vitez]++ : B[r.autor][r.zdroj]++
   const radek = (n, b, c) => `<tr><th scope="row"><span>${n}</span></th><td${b ? '' : ' class="nula"'}>${b}</td><td>${c}</td></tr>`
-  document.querySelectorAll('.zisk').forEach((x, t) => x.innerHTML = [1, 2].map(n => { const k = 'AB'[t] + n, { utok, eso } = B[k]; return radek(`<button data-h="${k}">${kurtik(k)}${esc(J[k])}</button>`, utok + eso, [utok && tvar(utok, 'útok', 'útoky', 'útoků'), eso && tvar(eso, 'eso', 'esa', 'es')].filter(Boolean).join(', ')) }).join('') + radek('Chyby soupeře', C[t], '') + (R[t] ? radek('Opravené', R[t], '') : ''))
-  document.querySelectorAll('.cislo').forEach((x, t) => preklop(x, S[t], `Tým ${'AB'[t]}: ${S[t]}`))
+  document.querySelectorAll('.zisk').forEach((x, i) => { const t = 1 - i; x.innerHTML = [1, 2].map(n => { const k = 'AB'[t] + n, { utok, eso } = B[k]; return radek(`<button data-h="${k}">${kurtik(k)}${esc(J[k])}</button>`, utok + eso, [utok && tvar(utok, 'útok', 'útoky', 'útoků'), eso && tvar(eso, 'eso', 'esa', 'es')].filter(Boolean).join(', ')) }).join('') + radek('Chyby soupeře', C[t], '') + (R[t] ? radek('Opravené', R[t], '') : '') })
+  document.querySelectorAll('.cislo').forEach((x, i) => preklop(x, S[1 - i], `Tým ${'AB'[1 - i]}: ${S[1 - i]}`))
 }
 function preklop(x, n, popis) {
   const bylo = x.dataset.n; if (bylo === String(n)) return
@@ -69,9 +69,11 @@ function preklop(x, n, popis) {
 
 const titulek = () => `${D.nazev}, ${D.skore.join(':')}`
 let vypocet = null      // při opravě skóre původní výměny a skóre, jinak null
+// týmy jsou pod sebou jako na kurtu vedle: B nahoře, A dole
+const KDE = ['a dole', 'b nahore']
 const sloupce = () => V.map((r, i) => {
-  if (!vypocet) return `<button class="bod" data-v="${i}" aria-label="Výměna ${i + 1}, ${podrobne(r)}, stav ${r.skore.join(':')}">${r.vitez === null ? '' : `<span class="${'ab'[r.vitez]}"><b>${r.skore.join(':')}</b>${zdroj(r)}</span>`}</button>`
-  return `<div class="bod" data-v="${i}">${[0, 1].map(t => `<button class="${'ab'[t]}" data-bod="${t}" aria-label="Výměna ${i + 1}, bod pro ${'AB'[t]}">${r.vitez === t ? `<b>${r.skore.join(':')}</b>${zdroj(r)}${!r.rucne && r.jistota < .7 ? `<em>jistota ${Math.round(100 * r.jistota)} %</em>` : ''}` : '<i>+</i>'}</button>`).join('')}</div>`
+  if (!vypocet) return `<button class="bod" data-v="${i}" aria-label="Výměna ${i + 1}, ${podrobne(r)}, stav ${r.skore.join(':')}">${r.vitez === null ? '' : `<span class="${KDE[r.vitez]}"><b>${r.skore.join(':')}</b>${zdroj(r)}</span>`}</button>`
+  return `<div class="bod" data-v="${i}">${[1, 0].map(t => `<button class="${KDE[t]}" data-bod="${t}" aria-label="Výměna ${i + 1}, bod pro ${'AB'[t]}">${r.vitez === t ? `<b>${r.skore.join(':')}</b>${zdroj(r)}${!r.rucne && r.jistota < .7 ? `<em>jistota ${Math.round(100 * r.jistota)} %</em>` : ''}` : '<i>+</i>'}</button>`).join('')}</div>`
 }).join('')
 // celá obrazovka: tlačítko nebo klávesa F, ven i klávesou Esc
 function cela() {
@@ -90,8 +92,8 @@ function popisCele() {
 addEventListener('fullscreenchange', popisCele)
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'f' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.matches('input:not([type=range])')) cela() })
 function uvod() {
-  const pulOpravy = (t, p) => `<div class="pul ${p.toLowerCase()}" role="group" aria-label="Tým ${p}"><div><h2>${esc(J[p + 1])} a ${esc(J[p + 2])}</h2><div class="krat"><button data-skore="-1" data-t="${t}" aria-label="Odebrat bod týmu ${p}">−1</button><button data-skore="1" data-t="${t}" aria-label="Přidat bod týmu ${p}">+1</button></div></div>
-    <p>${t ? '+1 přidá bod, který výpočet přehlédl, hned za vybranou výměnu. −1 odebere vybraný bod, nebo nejbližší před ním.' : 'Dostal bod špatný tým? Klikněte na plus na druhé straně sítě a bod se tam přesune.'}</p></div>`
+  const pulOpravy = (t, p) => `<div class="pul ${KDE[t]}" role="group" aria-label="Tým ${p}"><div><h2>${esc(J[p + 1])} a ${esc(J[p + 2])}</h2><div class="krat"><button data-skore="-1" data-t="${t}" aria-label="Odebrat bod týmu ${p}">−1</button><button data-skore="1" data-t="${t}" aria-label="Přidat bod týmu ${p}">+1</button></div></div>
+    <p>${t ? 'Dostal bod špatný tým? Klikněte na plus na druhé straně sítě a bod se tam přesune.' : '+1 přidá bod, který výpočet přehlédl, hned za vybranou výměnu. −1 odebere vybraný bod, nebo nejbližší před ním.'}</p></div>`
   const pul = (t, p) => {
     const T = D.tymy[t]
     const zisk = `<div><h2>Body týmu ${p}</h2><table class="zisk"></table></div>`
@@ -99,13 +101,13 @@ function uvod() {
     const [ut, ub] = ['utok', 'utok_body'].map(c => D.hraci[p + 1][c] + D.hraci[p + 2][c])
     const dl = (n, v, pod) => `<dl><dt>${n}</dt><dd class="velke">${v}</dd><dd>${pod}</dd></dl>`
     const so = `<div class="dve">${dl('Nejdelší série', tvar(T.serie, 'bod', 'body', 'bodů').replace(/ .+/, '<small>$&</small>'), kdy(t, T.serie))}${dl('Úspěšnost útoku', podil(ub, ut), ut ? `${zeZ(tvar(ub, 'bod', 'body', 'bodů'), ut)} ${ut === 1 ? 'útoku' : 'útoků'}` : 'zatím bez útoku')}</div>`
-    const c = p.toLowerCase(), S = D.skore
+    const c = KDE[t], S = D.skore
     return `<div class="cislo ${c}" role="img" style="--cifer:${String(Math.max(...S)).length}"><i></i><i></i></div>${vypocet ? pulOpravy(t, p) : `<div class="pul ${c}" role="group" aria-label="Tým ${p}">${zisk + so}</div>`}`
   }
   $('#uvod').className = vypocet ? 'uvod opravuje' : 'uvod'
-  $('#uvod').innerHTML = (vypocet ? '<div class="hlava"><h1>Oprava skóre</h1><span id="rozdil"></span><button data-oprava="vratit">Vrátit výpočet</button><button data-oprava="zrusit">Zrušit</button><button class="hlavni" data-oprava="ulozit">Uložit opravu</button></div>' : `<div class="hlava">${D.zpet ? `<a href="${esc(D.zpet)}">${ikona('m15 18-6-6 6-6')}Zápasy</a>` : ''}<h1>${esc(D.nazev)}</h1>${D.nesedi ? `<span>${tvar(D.nesedi, 'oprava skóre', 'opravy skóre', 'oprav skóre')} k novému výpočtu nesedí</span>` : ''}${D.zpet ? `<button data-jmena>${ID.some(k => J[k] === k) ? 'Doplnit' : 'Upravit'} jména</button><button data-oprava="zacit">Opravit skóre</button>` : ''}<button id="tema"></button>${document.fullscreenEnabled ? '<button id="cela"></button>' : ''}</div><a class="dolu" href="#tymy">Podrobné statistiky${ikona('m6 9 6 6 6-6')}</a>`) + pul(0, 'A') + pul(1, 'B')
+  $('#uvod').innerHTML = (vypocet ? '<div class="hlava"><h1>Oprava skóre</h1><span id="rozdil"></span><button data-oprava="vratit">Vrátit výpočet</button><button data-oprava="zrusit">Zrušit</button><button class="hlavni" data-oprava="ulozit">Uložit opravu</button></div>' : `<div class="hlava">${D.zpet ? `<a href="${esc(D.zpet)}">${ikona('m15 18-6-6 6-6')}Zápasy</a>` : ''}<h1>${esc(D.nazev)}</h1>${D.nesedi ? `<span>${tvar(D.nesedi, 'oprava skóre', 'opravy skóre', 'oprav skóre')} k novému výpočtu nesedí</span>` : ''}${D.zpet ? `<button data-jmena>${ID.some(k => J[k] === k) ? 'Doplnit' : 'Upravit'} jména</button><button data-oprava="zacit">Opravit skóre</button>` : ''}<button id="tema"></button>${document.fullscreenEnabled ? '<button id="cela"></button>' : ''}</div><a class="dolu" href="#tymy">Podrobné statistiky${ikona('m6 9 6 6 6-6')}</a>`) + pul(1, 'B') + pul(0, 'A')
   const sit = document.createElement('div'); sit.className = 'sit'
-  sit.innerHTML = `<div class="pro"><button data-pas="-1"></button><span>Bod pro A</span><span>Bod pro B</span><button data-pas="1"></button></div><div class="pas">${sloupce()}</div>`
+  sit.innerHTML = `<div class="pro"><button data-pas="-1"></button><span>Bod pro B</span><span>Bod pro A</span><button data-pas="1"></button></div><div class="pas">${sloupce()}</div>`
   $('#uvod').append(sit); popisCele()
   // síť začíná za velkými čísly, aby skóre nevypadalo jako zlomek
   const umisti = () => { sit.style.left = getComputedStyle(sit).position === 'absolute' ? $('.pul').offsetLeft - 16 + 'px' : '' }
@@ -139,8 +141,8 @@ function tabulky() {
 // jména se píšou po zápase: výřez z videa a místo na kurtu ukážou, kdo je kdo
 function jmena() {
   const F = document.createElement('form'); F.id = 'jmena'; F.autocomplete = 'off'
-  F.innerHTML = `<div class="hlava"><h1>Kdo hrál</h1><span role="alert"></span><button type="button" data-zavrit>Zrušit</button><button class="hlavni">Uložit jména</button></div>` + ['A', 'B'].map(p => [p + 1, p + 2].sort((a, b) => (D.stred[a]?.[0] ?? 0) - (D.stred[b]?.[0] ?? 0)).map(k =>
-    `<div class="hrac ${p.toLowerCase()}"><img src="${location.pathname}/foto/${k}/0" alt="Výřez hráče ${k} z videa"><div><label for="j${k}">${kurtik(k)}Tým ${p}, hráč ${k}</label><input id="j${k}" name="${k}" maxlength="24" placeholder="Jméno" value="${J[k] === k ? '' : esc(J[k])}"><button type="button" data-foto="0">Jiný záběr</button></div></div>`).join('')).join('')
+  F.innerHTML = `<div class="hlava"><h1>Kdo hrál</h1><span role="alert"></span><button type="button" data-zavrit>Zrušit</button><button class="hlavni">Uložit jména</button></div>` + ['B', 'A'].map(p => [p + 1, p + 2].sort((a, b) => (D.stred[a]?.[0] ?? 0) - (D.stred[b]?.[0] ?? 0)).map(k =>
+    `<div class="hrac ${p === 'A' ? 'dole' : ''}"><img src="${location.pathname}/foto/${k}/0" alt="Výřez hráče ${k} z videa"><div><label for="j${k}">${kurtik(k)}Tým ${p}, hráč ${k}</label><input id="j${k}" name="${k}" maxlength="24" placeholder="Jméno" value="${J[k] === k ? '' : esc(J[k])}"><button type="button" data-foto="0">Jiný záběr</button></div></div>`).join('')).join('')
   $('#uvod').append(F); const vstupy = [...F.querySelectorAll('input')], misto = k => { if (k && (k !== hrac || rezim !== 'postaveni')) { rezim = 'postaveni'; hrac = k; kurt() } }, zavri = () => { F.remove(); rezim = 'vymena'; hrac = null; kurt(); $('[data-jmena]').focus() }
   F.addEventListener('focusin', e => misto(e.target.closest('.hrac')?.querySelector('input').name))      // kurt vpravo ukazuje, kde právě psaný hráč stál
   F.addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.foto) b.closest('.hrac').querySelector('img').src = `${location.pathname}/foto/${b.closest('.hrac').querySelector('input').name}/${++b.dataset.foto}`; else if (b && 'zavrit' in b.dataset) zavri() })
@@ -228,10 +230,10 @@ const popisDoteku = (r, j) => { const [typ, jak] = r.hodnoceni[j]; return `${vel
 // šlápota; se zpožděním se na kurtu objeví až po těch před ní
 const noha = ([x, y, u], i, za) => `<g class="slapota"${za === undefined ? '' : ` style="animation-delay:${za}ms"`} transform="translate(${x} ${y}) rotate(${u}) scale(${i % 2 ? -.028 : .028} .028)"><use href="#noha" x="-4.300" y="-9.200" width="10" height="20" fill="var(--stopa-hrana)"/><use href="#noha" x="-5" y="-10" width="10" height="20" fill="var(--stopa)"/></g>`
 const jmenaUStop = (r, f = n => n.toFixed(2)) => ID.map(k => { const S = r.stopy[k], x = S.map(s => s[0]), y = S.map(s => s[1]), pravo = Math.min(...x) + Math.max(...x) > 8; return S.length ? `<text class="jmeno" style="text-anchor:${pravo ? 'start' : 'end'}" x="${f(pravo ? Math.min(Math.max(...x) + .4, 9.8 - .23 * J[k].length) : Math.max(Math.min(...x) - .4, .23 * J[k].length - 1.8))}" y="${f((Math.min(...y) + Math.max(...y)) / 2)}" fill="var(--na-pisku)">${esc(J[k])}</text>` : '' }).join('')
-// vedle videa se výměna přehrává a kurt je otočený jako na něm
-const hrajeSe = () => rezim === 'vymena' && !!$('#video') && !!V[vybrana].pohyb, naKurtu = i => hrajeSe() ? prehravac.otocena(V[i]) : V[i]
+// vedle videa se výměna na kurtu přehrává
+const hrajeSe = () => rezim === 'vymena' && !!$('#video') && !!V[vybrana].pohyb
 function kurt() {
-  const r = naKurtu(vybrana), vym = rezim === 'vymena', f = n => n.toFixed(2)
+  const r = V[vybrana], vym = rezim === 'vymena', f = n => n.toFixed(2)
   stav(vym ? vybrana : V.length - 1)
   const D1 = r.doteky.map((d, i) => d && [...d, i + 1]), cara = [...D1, r.dopad].reduce((s, d, i, a) => s + (i && d && a[i - 1] ? `M${f(a[i - 1][0])} ${f(a[i - 1][1])}L${f(d[0])} ${f(d[1])}` : ''), '')
   const vymena = () => ID.map(k => r.stopy[k].map((s, i) => noha(s, i, Math.round(s[3] * Math.min(r.delka, 3) * 500))).join('')).join('') +
@@ -291,7 +293,7 @@ function klik(e) {
 addEventListener('click', klik)
 // kam míč po doteku letěl: k dalšímu hráči, po posledním doteku na místo dopadu; když to kamera neviděla, šipka není
 function let_(v, j) {
-  const r = naKurtu(v), [x, y] = r.doteky[j], dal = j + 1 < r.doteky.length, c = dal ? r.doteky[j + 1] : r.dopad; if (!c) return null
+  const r = V[v], [x, y] = r.doteky[j], dal = j + 1 < r.doteky.length, c = dal ? r.doteky[j + 1] : r.dopad; if (!c) return null
   const L = Math.hypot(c[0] - x, c[1] - y), u = (c[0] - x) / L, w = (c[1] - y) / L, od = L < 1 ? 0 : .36, po = L - (L < 1 ? 0 : dal ? .4 : .32), B = (d, s) => `${(x + u * d - w * s).toFixed(2)} ${(y + w * d + u * s).toFixed(2)}`
   const d = `M${B(od, 0)}L${B(po, 0)}M${B(po - .32, .22)}L${B(po, 0)}L${B(po - .32, -.22)}`, [typ, jak] = r.hodnoceni[j + 1] || []
   $('.hriste').insertAdjacentHTML('beforeend', `<g class="let"><path d="${d}" stroke="var(--obrys)" stroke-width=".2"/><path d="${d}" stroke="var(--mic)" stroke-width=".09"/><g transform="translate(${c[0]} ${c[1]})"${dal ? ` style="color:${barva(r.kdo[j + 1])};--pismo:${pismo(r.kdo[j + 1])}"` : ''}>${dal ? rezim === 'vymena' ? sPismenem(j + 2, 'ok') : znak({ typ, jak }) : '<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" stroke="var(--mic)" stroke-width=".09"/>'}</g></g>`)

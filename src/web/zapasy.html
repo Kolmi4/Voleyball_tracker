@@ -34,13 +34,13 @@ h1,h2{font-weight:500}
 .hlavni{background:var(--text);color:var(--plocha);font-weight:500}.hlavni:hover{color:var(--plocha);background:color-mix(in srgb,var(--text) 88%,var(--plocha))}
 h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
 
-/* řádek je zmenšený úvod zápasu: A nahoře, B dole, mezi nimi síť */
+/* řádek je zmenšený úvod zápasu: B nahoře, A dole, mezi nimi síť */
 .radek{display:grid;grid-template-columns:64px calc(20px + 32px*var(--cifer)) minmax(120px,220px) minmax(0,1fr);column-gap:24px;align-items:center;min-height:168px;padding:20px 16px;border-radius:16px;transition:background-color .15s var(--krivka)}
 .radek[aria-current=true]{background:var(--zvednute)}
 .cas{white-space:nowrap;align-self:center;color:var(--text2);line-height:20px}.cas b{display:block;font-size:18px;font-weight:500;color:var(--text);line-height:24px}
 .listy,.tymy{display:grid;gap:16px}
 .cislo{position:relative;height:56px;--list:#17506b;--pod:#0f3a4f}
-.cislo+.cislo{--list:#b5303b;--pod:#8a222b}
+.cislo.b{--list:#b5303b;--pod:#8a222b}
 .cislo b{position:absolute;inset:0;display:grid;place-items:center;padding-top:9px;border-radius:4px;background:var(--list);box-shadow:0 3px 0 -1px var(--pod);color:#fff;font-size:48px;line-height:47px;font-stretch:75%;font-weight:600;letter-spacing:-.02em}
 .cislo i{position:absolute;top:-5px;left:24%;width:6px;height:12px;margin-left:-3px;border:1.5px solid var(--krouzek);border-radius:50%;z-index:1}.cislo i+i{left:76%}
 .tymy{grid-auto-rows:56px;align-items:center;font-size:18px;color:var(--text2)}
@@ -49,12 +49,12 @@ h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
 .prubeh::before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:var(--sit)}
 .prubeh::after{content:"";position:absolute;left:0;right:0;top:50%;height:20px;margin-top:-10px;border:solid var(--kul);border-width:0 6px;border-radius:3px}
 .prubeh span{flex:0 1 28px;height:100%;display:grid;grid-template-rows:1fr 1fr;justify-items:center}
-.prubeh span::before{content:"";width:min(16px,70%);height:32px;border-radius:4px;align-self:end;margin-bottom:10px;background:var(--a)}
-.prubeh .b::before{grid-row:2;align-self:start;margin:10px 0 0;background:var(--b)}
+.prubeh span::before{content:"";width:min(16px,70%);height:32px;border-radius:4px;align-self:end;margin-bottom:10px;background:var(--b)}
+.prubeh .a::before{grid-row:2;align-self:start;margin:10px 0 0;background:var(--a)}
 
 /* nový zápas: prázdné listy čekají na první bod */
 .novy{border:1.5px dashed var(--linka);margin-bottom:8px;min-height:96px;padding:18px 16px;grid-template-columns:104px minmax(0,1fr) auto;column-gap:32px}
-.novy .listy{grid-template-columns:1fr 1fr;gap:8px}.novy .cislo{opacity:.55}
+.novy .listy{grid-template-columns:1fr 1fr;gap:8px}.novy .cislo{opacity:.55}.novy .b{order:1}
 .novy p{color:var(--text2);max-width:44ch}.novy strong{display:block;font-size:18px;line-height:28px;font-weight:500;color:var(--text)}
 .novy.nad{border-color:var(--sit);background:var(--zvednute)}
 .pracuje .prubeh::before{background:var(--linka)}
@@ -126,8 +126,8 @@ const kdy = z => z.cas ? z.cas.slice(11, 16) : z.nazev.replace('Zápas ', '')
 const doba = t => t === null ? '' : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} min`
 const den = c => !c ? 'Bez data' : new Date(c).toLocaleDateString('cs', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const cifer = Math.max(1, ...Z.flatMap(z => z.skore).map(n => String(n).length))
-const listy = S => `<div class="listy">${S.map(n => `<div class="cislo"><i></i><i></i><b>${n}</b></div>`).join('')}</div>`
-const jmena = z => ['A', 'B'].map((p, t) => `<div${!z.stav && z.skore[t] > z.skore[1 - t] ? ' class="vic"' : ''}>${esc(z.jmena[p + 1])} a ${esc(z.jmena[p + 2])}</div>`).join('')
+const listy = S => `<div class="listy">${[1, 0].map(t => `<div class="cislo ${'ab'[t]}"><i></i><i></i><b>${S[t]}</b></div>`).join('')}</div>`
+const jmena = z => [1, 0].map(t => `<div${!z.stav && z.skore[t] > z.skore[1 - t] ? ' class="vic"' : ''}>${esc(z.jmena['AB'[t] + 1])} a ${esc(z.jmena['AB'[t] + 2])}</div>`).join('')
 
 const dlouho = m => { const r = m < 59.5 ? Math.max(1, Math.round(m)) : Math.round(m / 10) * 10; return r < 60 ? `${r} min` : `${Math.floor(r / 60)} h${r % 60 ? ` ${r % 60} min` : ''}` }
 let jiste = null, potiz = null, casovac      // zápas, u kterého se čeká na potvrzení zastavení, a zápas, u kterého se poslední klik nepovedl
