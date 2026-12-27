@@ -130,13 +130,12 @@ def run(motion, out, yolox):
         lo, hi, do = max(0, c - OKOLI), min(n, c + 400 + OKOLI), min(n, c + 400); C += kandidati([f'data/frames/{a + i:05d}.jpg' for i in range(lo, hi)], H[lo:hi], c - lo, do - lo)
     draha(np.array(C, np.float64), H, a, out, yolox)
 
+def polohy(C, H, a, yolox):
+    """{snímek: (x, y, skóre)} míče v bodech snímku; C a H začínají snímkem a."""
+    T, keep = track(demote(C, H, a, yolox)); return {a + i: (*cv2.perspectiveTransform(np.float64([[T[i, :2]]]), np.linalg.inv(H[i]))[0, 0], T[i, 2]) for i in np.where(keep)[0].tolist()}
+
 def draha(C, H, a, out, yolox):
-    np.save(out.replace('.pkl', '_cand.npy'), C)
-    T, keep = track(demote(C, H, a, yolox))
-    R = {}
-    for i, h in enumerate(H):
-        q = cv2.perspectiveTransform(np.float64([[T[i, :2]]]), np.linalg.inv(h))[0, 0]
-        if keep[i]: R[a + i] = (*q, T[i, 2])
+    np.save(out.replace('.pkl', '_cand.npy'), C); R = polohy(C, H, a, yolox)
     pickle.dump(R, open(out, 'wb')); print(len(R), 'z', len(H), 'snímků s míčem')
 
 if __name__ == '__main__': cv2.setNumThreads(1); run(*sys.argv[1:4])

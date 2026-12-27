@@ -9,7 +9,8 @@ from skoky import najdi
 from players import G, bez_casti
 from zaber import ZABERY, nacti, z_rohu
 from zpracuj import Chyba, krok, po_kusech
-import ball_motion, io, motion, players, yolox
+from prubezne import KLID, hotove, otevri, pis, zaznamy
+import ball_motion, io, identita, motion, players, yolox
 
 def test_kratka_draha():
     for n in range(5): assert segments(np.arange(n), np.zeros((n, 2))) == []
@@ -106,6 +107,29 @@ def test_snimky_po_kusech():
     assert [len(k) for k in K] == [3, 3, 1] and np.array_equal(np.array(sum(K, [])), J) and nacti(J[0]).shape == (4, 6, 3) and np.array_equal(nacti(J[0], 0), J[0][:4])
     try: list(po_kusech(io.BytesIO(J.tobytes()[:-5]).read, 4, 6, 3)); assert False      # useknutý soubor
     except Chyba: pass
+
+def test_navazani_vypoctu():
+    with tempfile.TemporaryDirectory() as d:
+        c = d + '/p.pkl'; f, Z = otevri(c, 'zápas'); assert Z == []; pis(f, [1]); pis(f, [2]); f.close(); cely = os.path.getsize(c); pis(f := open(c, 'ab'), [3] * 99); f.close()
+        with open(c, 'r+b') as f: f.truncate(cely + 20)                    # výpočet skončil uprostřed zápisu
+        with open(c, 'rb') as g:
+            assert list(zaznamy(g)) == ['zápas', [1], [2]]; f, Z = otevri(c, 'zápas'); assert Z == [[1], [2]]; pis(f, [4]); f.close(); assert list(zaznamy(g)) == [[4]]      # čtení vedle zápisu pokračuje za tím, co už přečetlo
+        f, Z = otevri(c, 'zápas'); f.close(); assert Z == [[1], [2], [4]]; f, Z = otevri(c, 'jiné rohy'); f.close(); assert Z == [] and otevri(c, 'zápas')[0].close() is None
+
+def test_rozehrana_vymena():
+    a, b, c = (dict(zacatek=z, konec=z + 100, bod=None) for z in (0, 300, 600)); d = dict(surove=[a, b, c], vymeny=[a, b | dict(bod='A'), c])
+    q = hotove(d, 700 + KLID - 1); assert q['vymeny'] == d['vymeny'][:2] and q['surove'] == [a, b | dict(bod='A')]      # třetí ještě běží, ale její podání už určilo vítěze druhé
+    assert hotove(d, 700 + KLID) == d and hotove(dict(surove=[], vymeny=[]), 9) == dict(surove=[], vymeny=[]) and hotove(dict(surove=[c], vymeny=[c]), 700) == dict(surove=[], vymeny=[])
+
+def test_sledovani_po_castech():
+    g = np.random.default_rng(4); im = lambda x, y: cv2.perspectiveTransform(np.float64([[[x, y]]]), np.linalg.inv(G))[0, 0]; H = [np.eye(3)] * 60
+    D = [[(0, (p := im(x + g.normal(0, .1), y))[0] - 20, p[1] - 90, 40, 90, .9) for x, y in ((2, 3), (6, 3), (2, 12), (6, 12)) if g.random() > .1] for _ in H]; s = {}
+    assert players.sleduj(H, D, 0, 1., {}) == players.sleduj(H[:25], D, 0, 1., s) | players.sleduj(H[25:], D, 25, 1., s)
+
+def test_prohozeni_spoluhraci():
+    g = np.random.default_rng(6); T = g.normal(100, 20, (2, 192)).astype(np.float32); b = ((0, 0, 10, 20), (50, 0, 10, 20)); R, X = {}, {}      # dva stojící hráči, mezi snímky 80 a 140 mají prohozená označení
+    for f in range(200): kdo = {k: i ^ (80 <= f < 140) for i, k in enumerate(('A1', 'A2')) if g.random() > .1}; R[f] = {k: (b[i], (0, 0)) for k, i in kdo.items()}; X[f] = {k: T[i] + g.normal(0, 10, 192).astype(np.float32) for k, i in kdo.items()}
+    O, _ = identita.oprav(R, X); assert all((O[f] != R[f]) == (80 <= f < 140) for f in R if R[f])
 
 def test_snimkova_frekvence():
     assert [krok(f) for f in (29.97, 29.988, 30, 59.94, 60, 119.9)] == [1, 1, 1, 2, 2, 4]

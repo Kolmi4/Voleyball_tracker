@@ -10,6 +10,8 @@ Ve složce musí být `rohy.json`: `{"video": "celá cesta k videu", "cas": 15.3
 - Výřezy pro detektor, pro míč a masku hráčů si odvodí z rohů (`z_rohu` v `zaber.py`). Ručně zadané hodnoty v `ZABERY` platí dál pro jednotlivé skripty níže; místo jména záběru jde do `ZABER` dát i cestu k `rohy.json`.
 - Snímky jdou z ffmpeg rovnou do paměti, na disk se nic dočasného neukládá.
 - Průběh je v `stav.json`: `{"hotovo": 0-100, "zbyva": minuty nebo null}`, při chybě `{"chyba": "věta pro uživatele"}`. `udalosti.json` vznikne až úplně nakonec.
+- Skóre během výpočtu je v `prubeh.json`: stejný tvar jako `udalosti.json`, navíc `do` = po který snímek je vyhodnocený. Výměna se v něm objeví pár sekund po svém konci. Když nejde vidět dopad, je `bod` do dalšího podání `null`.
+- Přerušený výpočet příště naváže z `prubeh.pkl`. Po dokončení se `prubeh.json` i `prubeh.pkl` smažou, po změně rohů nebo modelu se začne znovu.
 - Umí 30, 60 a 120 snímků/s. Z rychlejšího videa bere každý druhý nebo čtvrtý, `krok` v `udalosti.json` říká kolikátý: číslo snímku ve videu = `krok` × `snimek`.
 - Běží s nízkou prioritou a nejvýš na čtyřech jádrech (`JADRA` v `zaber.py`).
 
