@@ -3,6 +3,7 @@ Použití: zapas.py statistiky.json players.pkl výstup.html [--nazev "Zápas 23
 import argparse, base64, cv2, functools, json, numpy as np, os, pickle, sys
 TADY = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(TADY))
 from statistiky import FPS, ID, misto, platne, polohy, rozbor
+from pohyb import pohyb
 KROK = .6      # rozestup stop v metrech, jen pro kresbu
 
 def na_hriste(k, xy):
@@ -100,7 +101,7 @@ def data(s, PL, nazev):
         p = {k: na_hriste(k, o['xy']) for k, o in polohy(PL, [r]).items()}; (doteky, dopad), h = mic(PL, r), hodnoceni(r); M.append(slapano(p))
         V.append({c: r[c] for c in ('podani', 'delka', 'prelety', 'vitez', 'skore', 'zdroj', 'autor', 'chyba', 'rychlost', 'jistota', 'duvod')} | dict(
             snimek=r.get('snimek', r['zacatek']), rucne=r.get('rucne'), pridany='po' in r, puvodni=(q := r.get('puvodni')) and {c: q[c] for c in ('vitez', 'zdroj', 'autor', 'chyba', 'rychlost')} | dict(hodnoceni=hodnoceni(q)),
-            cas=r['zacatek'] / FPS, doteky=doteky, hodnoceni=h, primo=bool(dopad and h and h[-1][0] == 'útok'), kdo=[d['kdo'] for d in platne(r)[0]], dopad=dopad, stopy={k: stopy(k, q) for k, q in p.items()}, slapano=maska(M[-1])))
+            cas=r['zacatek'] / FPS, doteky=doteky, hodnoceni=h, primo=bool(dopad and h and h[-1][0] == 'útok'), kdo=[d['kdo'] for d in platne(r)[0]], dopad=dopad, stopy={k: stopy(k, q) for k, q in p.items()}, slapano=maska(M[-1]), pohyb=pohyb(PL, r)))
     t = {k: teplo(q) for k, q in pol.items() if len(q)}
     return {c: s[c] for c in ('skore', 'sety', 'jmena', 'tymy', 'hraci', 'metry', 'rychlost')} | dict(
         nazev=nazev, pisky=pisky(), slapano=maska(cely_zapas(M)), vymeny=V, teplo={k: v[0] for k, v in t.items()}, vrchol={k: v[1] for k, v in t.items()}, stred={k: np.round(np.median(q, 0), 1).tolist() if len(q) else None for k, q in pol.items()})
@@ -108,7 +109,7 @@ def data(s, PL, nazev):
 def vloz(sablona, d):
     """Stránka ze šablony; vzhled, společné funkce i data jsou uvnitř. Data se vkládají poslední, aby se v nich už nic nenahrazovalo."""
     cti = lambda n: open(os.path.join(TADY, n), encoding='utf-8').read()
-    return cti(sablona).replace('/*STYL*/', cti('zapas.css')).replace('/*SPOLECNE*/', cti('spolecne.js')).replace('/*DATA*/null', json.dumps(d, ensure_ascii=False).replace('<', '\\u003c'))
+    return cti(sablona).replace('/*STYL*/', cti('zapas.css')).replace('/*SPOLECNE*/', cti('spolecne.js')).replace('/*PREHRANI*/null', cti('prehrani.js')).replace('/*DATA*/null', json.dumps(d, ensure_ascii=False).replace('<', '\\u003c'))
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); [a.add_argument(n) for n in ('statistiky', 'players', 'vystup')]; a.add_argument('--nazev', default='Zápas'); a = a.parse_args()

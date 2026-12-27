@@ -124,6 +124,12 @@ h1,h2,h3{font-weight:500}
 .kurt svg.hriste{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .pisek{position:absolute;background:var(--pisek) center/cover;background-blend-mode:hard-light}
 #out{inset:0}
+/* přehrání výměny: deska je zem, která se otočí a sklopí, vzduch je všechno nad ní; stojící kurt je pod tím schovaný */
+#deska,#vzduch{position:absolute;inset:0}
+#zem,#vzduch{position:absolute;width:100%;height:100%;overflow:visible;pointer-events:none;visibility:hidden}
+#vzduch text{fill:var(--pismo,var(--na-pisku))}
+.hraje :is(#zem,#vzduch){visibility:visible}.hraje .hriste{visibility:hidden}.hraje :is(#deska,#vzduch,#rozslap){will-change:transform,opacity}
+.hraje #out{inset:-12% -35% -75%;background-size:100cqw auto}      /* za kurtem musí být písek až k obzoru */
 .vyrez{position:absolute;inset:0;margin:auto;aspect-ratio:12/22}      /* přesně to, co ukazuje kresba: 2 m okolo a 3 m za kurtem */
 #hriste{inset:calc(2.7/22*100%) calc(1.7/12*100%);-webkit-mask:linear-gradient(90deg,#0000,#000 4%,#000 96%,#0000),linear-gradient(#0000,#000 2%,#000 98%,#0000);-webkit-mask-composite:source-in;mask-composite:intersect}
 #rozslap{inset:0;-webkit-mask-size:100% 100%;mask-size:100% 100%}
@@ -139,9 +145,10 @@ h1,h2,h3{font-weight:500}
 @container (max-width:510px){.kurt .rezim button{padding:6px 10px}}
 @container (max-width:486px){.spodek i{display:none}}
 @container (max-width:460px){.spodek>button{padding:0 11px}.spodek>button span{display:none}}
-@container (max-width:360px){.kurt .rezim button{padding:6px;font-size:13px}.spodek>button{padding:0 9px}}
+@container (max-width:360px){.kurt .rezim button{padding:6px;font-size:13px}.spodek>button{padding:0 9px}.kurt .spodek:has(.pohled){gap:4px}.kurt .spodek:has(.pohled) button{padding:6px 4px}}
 .rezim{display:flex;gap:2px;width:fit-content;padding:4px;border-radius:12px;background:var(--tlacitko);font-size:14px;line-height:20px}
 .rezim button{padding:6px 12px;border-radius:8px;transition:background-color .15s var(--krivka)}
+.pohled button{font-variant-numeric:tabular-nums}
 .rezim button[aria-pressed=true]{background:var(--mic);color:var(--mic-text)}
 .popis .klic{display:flex;flex-wrap:wrap;gap:0 14px;color:var(--na-pisku)}.klic span{display:flex;align-items:center;gap:6px;white-space:nowrap}.klic svg{width:16px;height:16px;flex:none}.klic b{font-weight:600}.klic b:not(:first-child){margin-left:6px}
 /* značka na kurtu patří výměně: najetí ji popíše, kliknutí otevře */
