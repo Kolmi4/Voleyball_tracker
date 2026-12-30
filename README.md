@@ -140,3 +140,14 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Skoky: v průběhu výměn všech videí tři nálezy (8860 B1 a A1, 8861 A2), všechny skutečné. Dva neúspěšné, u A2 záznam končí dřív než výměna, proto se nepočítá. Úspěšný skok v záznamech zatím není, pravidlo je ověřené jen testem.
 - Metry nemají s čím porovnat, ber je orientačně.
 - Rychlost míče také ne. Na IMG_8861 a IMG_8860 vychází podání 32 až 45 km/h a útoky 10 až 40 km/h, vždy průměr za celý let.
+
+## Žebříček a generátor týmů
+    python src/web/server.py --wifi      # adresu pro telefon na stejné wifi vypíše, žebříček je na /zebricek
+    node --test tests/test_zebricek.mjs      # rating a generátor
+    python tests/test_zebricek.py      # ukládání a server
+
+- `src/web/zebricek.js` počítá rating a sestavuje bloky, o stránce a uložení nic neví. Všechny konstanty jsou nahoře v `LADENI`.
+- `src/web/zebricek.py` hlídá, co se smí uložit. Data jsou v `out/zebricek.json`, do gitu nejdou, protože jsou v nich jména. Rating se neukládá, počítá se vždycky znovu ze všech zápasů.
+- Každé uložení posílá číslo verze, ze které vycházelo. Když mezitím uložil někdo jiný, server změnu odmítne a stránka načte nová data.
+- Pole `zdroj` u zápasu je `manual` nebo `video`. Zápis z videa ještě není napojený.
+- Stránka běží jen se zapnutým počítačem. Při přesunu na internet se v `zebricek.html` mění jen funkce `nacti` a `posli`.
