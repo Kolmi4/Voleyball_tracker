@@ -42,19 +42,16 @@ def prohozeni(X, R, ids):
     A, B = np.array([X[f][p] for f in both]), np.array([X[f][q] for f in both]); D = A - B
     al = np.concatenate([A, B]); mid = al.mean(0); sd = al.std(0) + 1
     w = np.linalg.eigh((D / sd).T @ (D / sd))[1][:, -1] / sd
-    T = navaznost(R, fs, ids)
+    T = navaznost(R, fs, ids).tolist(); st = None; nic = np.zeros_like(A[0])
+    V = np.array([[X[f].get(k, nic) for k in ids] for f in fs]); je = np.array([[(k in X[f]) * g for k, g in ((p, 1.), (q, -1.))] for f in fs]); je /= np.abs(je).sum(1, keepdims=True); oba = np.abs(je).max(1) < 1
     for it in range(6):
-        s = {f: float(np.mean([g * float((X[f][k] - mid) @ w) for k, g in ((p, 1), (q, -1)) if k in X[f]])) for f in fs}
-        sc = np.median(np.abs([s[f] for f in both])) + 1e-9
+        s = ((V @ w - mid @ w) * je).sum(1); v = np.clip(s / (np.median(np.abs(s[oba])) + 1e-9), -CLIP, CLIP) / 2; minule = st
         # Viterbi: skóre > 0 = označení sedí
-        c = np.zeros((len(fs), 2)); bk = np.zeros((len(fs), 2), int)
-        for i, f in enumerate(fs):
-            v = float(np.clip(s[f] / sc, -CLIP, CLIP)) / 2; e = np.array([-v, v])
-            if i:
-                for j in (0, 1): o = [c[i-1][j] + T[i, 0], c[i-1][1-j] + T[i, 1]]; bk[i, j] = j if o[0] <= o[1] else 1 - j; c[i, j] = min(o)
-            c[i] += e
-        j = int(np.argmin(c[-1])); st = {}
-        for i in range(len(fs) - 1, -1, -1): st[fs[i]] = j; j = bk[i, j]
+        c, d, bk = 0., 0., []
+        for e, (t0, t1) in zip(v.tolist(), T): bk.append((int(c + t0 > d + t1), int(d + t0 <= c + t1))); c, d = min(c + t0, d + t1) - e, min(d + t0, c + t1) + e
+        j = int(d < c); st = {}
+        for f, b in zip(fs[::-1], bk[::-1]): st[f] = j; j = b[j]
+        if st == minule: break                                              # další kolo by vyšlo stejně
         z = np.array([1 - 2 * st[f] for f in both])[:, None]; P1, P2 = np.where(z > 0, A, B), np.where(z > 0, B, A)
         m1, m2 = P1.mean(0), P2.mean(0); C = (np.cov(P1.T) + np.cov(P2.T)) / 2
         C = .7 * C + .3 * np.diag(np.diag(C)) + np.eye(len(C)); w = np.linalg.solve(C, m1 - m2); mid = (m1 + m2) / 2

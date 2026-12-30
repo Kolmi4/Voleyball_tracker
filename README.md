@@ -10,6 +10,8 @@ Ve složce musí být `rohy.json`: `{"video": "celá cesta k videu", "cas": 15.3
 - Výřezy pro detektor, pro míč a masku hráčů si odvodí z rohů (`z_rohu` v `zaber.py`). Ručně zadané hodnoty v `ZABERY` platí dál pro jednotlivé skripty níže; místo jména záběru jde do `ZABER` dát i cestu k `rohy.json`.
 - Snímky jdou z ffmpeg rovnou do paměti, na disk se nic dočasného neukládá.
 - Průběh je v `stav.json`: `{"hotovo": 0-100, "zbyva": minuty nebo null}`, při chybě `{"chyba": "věta pro uživatele"}`. `udalosti.json` vznikne až úplně nakonec.
+- Skóre během výpočtu je v `prubeh.json`: stejný tvar jako `udalosti.json`, navíc `do` = po který snímek je vyhodnocený. Výměna se v něm objeví pár sekund po svém konci. Když nejde vidět dopad, je `bod` do dalšího podání `null`.
+- Přerušený výpočet příště naváže z `prubeh.pkl`. Po dokončení se `prubeh.json` i `prubeh.pkl` smažou, po změně rohů nebo modelu se začne znovu.
 - Umí 30, 60 a 120 snímků/s. Z rychlejšího videa bere každý druhý nebo čtvrtý, `krok` v `udalosti.json` říká kolikátý: číslo snímku ve videu = `krok` × `snimek`.
 - Běží s nízkou prioritou a nejvýš na čtyřech jádrech (`JADRA` v `zaber.py`).
 
@@ -138,3 +140,14 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Skoky: v průběhu výměn všech videí tři nálezy (8860 B1 a A1, 8861 A2), všechny skutečné. Dva neúspěšné, u A2 záznam končí dřív než výměna, proto se nepočítá. Úspěšný skok v záznamech zatím není, pravidlo je ověřené jen testem.
 - Metry nemají s čím porovnat, ber je orientačně.
 - Rychlost míče také ne. Na IMG_8861 a IMG_8860 vychází podání 32 až 45 km/h a útoky 10 až 40 km/h, vždy průměr za celý let.
+
+## Žebříček a generátor týmů
+    python src/web/server.py --wifi      # adresu pro telefon na stejné wifi vypíše, žebříček je na /zebricek
+    node --test tests/test_zebricek.mjs      # rating a generátor
+    python tests/test_zebricek.py      # ukládání a server
+
+- `src/web/zebricek.js` počítá rating a sestavuje bloky, o stránce a uložení nic neví. Všechny konstanty jsou nahoře v `LADENI`.
+- `src/web/zebricek.py` hlídá, co se smí uložit. Data jsou v `out/zebricek.json`, do gitu nejdou, protože jsou v nich jména. Rating se neukládá, počítá se vždycky znovu ze všech zápasů.
+- Každé uložení posílá číslo verze, ze které vycházelo. Když mezitím uložil někdo jiný, server změnu odmítne a stránka načte nová data.
+- Pole `zdroj` u zápasu je `manual` nebo `video`. Zápis z videa ještě není napojený.
+- Stránka běží jen se zapnutým počítačem. Při přesunu na internet se v `zebricek.html` mění jen funkce `nacti` a `posli`.

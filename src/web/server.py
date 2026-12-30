@@ -1,10 +1,11 @@
-"""Stránka počítadla pro tenhle počítač, s --wifi i pro ostatní zařízení v domácí síti: seznam zápasů, stránka každého z nich a hráči přes všechny zápasy. Skládá je z hotových výsledků out/nove/<zápas>/ a videí data/raw/. Zapisuje jména hráčů, opravy skóre a rohy kurtu do out/nove/<zápas>/jmena.json, opravy.json a rohy.json a nové video do data/raw/ nebo do složky --videa, třeba na větším disku. Nový zápas umí i spočítat, viz vypocet.py.
+"""Stránka počítadla pro tenhle počítač, s --wifi i pro ostatní zařízení v domácí síti: seznam zápasů, stránka každého z nich hráči přes všechny zápasy a žebříček s generátorem týmů (zebricek.py). Skládá je z hotových výsledků out/nove/<zápas>/ a videí data/raw/. Zapisuje jména hráčů, opravy skóre a rohy kurtu do out/nove/<zápas>/jmena.json, opravy.json a rohy.json a nové video do data/raw/ nebo do složky --videa, třeba na větším disku. Nový zápas umí i spočítat, viz vypocet.py.
 Použití: server.py [--data složka projektu s out a data] [--port 8765] [--wifi] [--videa složka pro nová videa]"""
 import argparse, cv2, functools, glob, ipaddress, json, numpy as np, os, pickle, re, shutil, socket, threading, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 from zapas import ID, TADY, data, pisky, polohy, vloz
 from hraci import drahy, hraci
+from zebricek import PRAZDNO, ZMENY, Chyba, Stare, zmen
 from novy import PRIPONY, REZERVA, slozka, uloz_video, zkontroluj_rohy
 from opravy import opravene, zkontroluj
 from statistiky import FPS, rychlosti
@@ -105,6 +106,11 @@ def lide(koren, Z, chyby):
     S = soubory(koren); H, chybi = hraci(Z, {n: drahy(*S[n][:2], tuple(os.path.getmtime(x) for x in S[n][:2])) for n in Z})
     return vloz('hraci.html', dict(hraci=H, chybi=chybi, chyby=chyby, pisky=pisky()))
 
+def zebricek(koren):
+    """Ručně zapsané zápasy a hráči žebříčku. Poškozený soubor vyhodí chybu, aby se nepřepsal prázdným."""
+    p = os.path.join(koren, 'out', 'zebricek.json')
+    return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else PRAZDNO
+
 class Stranka(BaseHTTPRequestHandler):
     zamek = threading.Lock()                                               # stejný zápas se nepočítá dvakrát najednou
     def domaci(self):
@@ -140,11 +146,21 @@ class Stranka(BaseHTTPRequestHandler):
                 else: spust(self.server.koren, S[n])
         except OSError: traceback.print_exc(); return self.send_error(500)
         self.stavy()
+    def zmena(self, co):
+        """Uloží změnu žebříčku a vrátí nová data. Co se uložit nesmí, vrátí jako větu pro uživatele."""
+        try:
+            J = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 100000)))
+            with self.zamek: D = zmen(zebricek(self.server.koren), co, J); uloz(os.path.join(self.server.koren, 'out', 'zebricek.json'), D)
+        except Chyba as e: return self.odpovez(str(e).encode(), 'text/plain; charset=utf-8', 409 if isinstance(e, Stare) else 400)
+        except (ValueError, KeyError, TypeError, AttributeError): return self.send_error(400)
+        except OSError: traceback.print_exc(); return self.send_error(507)
+        self.odpovez(json.dumps(D, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
     def do_POST(self):
         """Uloží nový zápas, jména hráčů nebo opravy skóre, případně spustí či zastaví výpočet. Prázdné jméno se neuloží a hráč zůstane jako A1 až B2. Po opravě vrátí přepočítaný zápas."""
         if not self.domaci() or self.headers.get('Origin') != f"http://{self.headers['Host']}": return self.send_error(403)      # jen formulář z téhle stránky
         if self.path.startswith('/novy?'): return self.novy(self.server.koren, self.path[6:])
         c = self.path.strip('/').split('/')
+        if len(c) == 2 and c[0] == 'zebricek' and c[1] in ZMENY: return self.zmena(c[1])
         if len(c) == 3 and c[0] == 'zapas' and c[2] in ('spocitat', 'zastavit'): return self.vypocet(c[1], c[2])
         S = soubory(self.server.koren)
         if len(c) != 3 or c[0] != 'zapas' or c[2] not in ('jmena', 'opravy') or c[1] not in S: return self.send_error(404)
@@ -157,8 +173,8 @@ class Stranka(BaseHTTPRequestHandler):
             if c[2] == 'opravy': h = json.dumps({k: v for k, v in slozeny(*S[c[1]], J).items() if k != 'pisky'}, ensure_ascii=False).encode()      # nejdřív spočítat, až pak uložit
             uloz(p, J)
         self.odpovez(h, 'application/json; charset=utf-8') if h else (self.send_response(204), self.end_headers())
-    def odpovez(self, h, typ):
-        self.send_response(200); [self.send_header(*x) for x in (('Content-Type', typ), ('Content-Length', str(len(h))), ('Cache-Control', 'no-store'))]; self.end_headers(); self.wfile.write(h)
+    def odpovez(self, h, typ, kod=200):
+        self.send_response(kod); [self.send_header(*x) for x in (('Content-Type', typ), ('Content-Length', str(len(h))), ('Cache-Control', 'no-store'))]; self.end_headers(); self.wfile.write(h)
     def video(self, cesta):
         """Kus videa, o který si prohlížeč řekl. Bez toho by nešlo skočit rovnou na výměnu."""
         n = os.path.getsize(cesta); m = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range', '')); od, do = 0, n - 1
@@ -177,6 +193,9 @@ class Stranka(BaseHTTPRequestHandler):
         if not self.domaci(): return self.send_error(403)
         c = self.path.split('?')[0].strip('/').split('/'); h = None
         if c == ['stav']: return self.stavy()
+        if c == ['zebricek']: return self.odpovez(vloz('zebricek.html', zebricek(self.server.koren)).encode(), 'text/html; charset=utf-8')
+        if c == ['zebricek.js']: return self.odpovez(open(os.path.join(TADY, 'zebricek.js'), 'rb').read(), 'text/javascript; charset=utf-8')
+        if c == ['zebricek', 'data']: return self.odpovez(json.dumps(zebricek(self.server.koren), ensure_ascii=False).encode(), 'application/json; charset=utf-8')
         if len(c) == 3 and c[0] == 'zapas' and c[2] == 'video':
             f = c[1] in os.listdir(os.path.join(self.server.koren, 'out', 'nove')) and najdi_film(self.server.koren, c[1]); return self.video(f) if f else self.send_error(404)
         with self.zamek:

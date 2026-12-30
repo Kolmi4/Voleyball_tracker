@@ -31,7 +31,7 @@ V = z_rohu(json.load(open(_z, encoding='utf-8'))['roh']) if _z.endswith('.json')
 
 def zem(z):
     """Srovnání podle písku z motion.npz, starší soubory mají jen jedno společné."""
-    return z['Hz'] if 'Hz' in z.files else z['H']
+    return z['Hz'] if 'Hz' in z else z['H']
 
 def nacti(cesta, *a):
     """Snímek z disku, z JPEG v paměti, nebo už rozbalený z ffmpeg (yuv420p). cv2.imread u chybějícího souboru vrací None, tady se řekne, který chybí."""

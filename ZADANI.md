@@ -55,7 +55,8 @@ Celý zápas jedním příkazem (`src/zpracuj.py`) na stolním počítači s GTX
 
 - Přesný výpočet trvá 1 až 1,3 minuty na minutu záznamu. Rychlý stíhá skutečný čas, na IMG_8860 jen těsně, a přehlédne tam o dva doteky ze 17 víc.
 - Záměr: živě rychle, po zápase přepočítat přesně.
-- Zápas na 45 minut vychází přesně zhruba na hodinu. Dopočítáno z krátkých videí, delší záznam ještě neběžel.
+- Skóre přibývá už během výpočtu, po každé výměně. Přerušený výpočet naváže tam, kde skončil.
+- Zápas na 45 minut vychází přesně zhruba na hodinu. Dopočítáno z krátkých videí. Nejdelší vyzkoušený záznam má 17 minut (IMG_8860 desetkrát za sebou): paměť do 4,5 GB a s délkou neroste, výměny i hráči sedí až do konce.
 - IMG_8860 s odstraněným pohybem kamery (napodobený stativ): 145 s místo 156 s (ještě před poslední úpravou), stativ sám tedy moc nezrychlí.
 - Model s poloviční přesností čísel (fp16) je na GTX 1660 pomalejší, 31 místo 27 ms na výřez.
 

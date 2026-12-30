@@ -93,7 +93,7 @@ const SLOUPCE = [
 function seznam() {
   const P = H.map((h, i) => i).sort((a, b) => razeni === 'winrate' ? a - b : (razeni === 'chyby' ? 1 : -1) * (H[a][razeni] - H[b][razeni]) || a - b)
   const odkazy = Z => Z.map(z => `<a href="${esc(z.odkaz)}">${esc(den(z))}</a>`).join(', '), bez = D.chybi.filter(z => !z.dva.length), dva = D.chybi.filter(z => z.dva.length)
-  $('#levo').innerHTML = `<main class="seznam"><header class="zalozky"><a href="/">Zápasy</a><h1>Hráči</h1><button id="tema"></button></header>` +
+  $('#levo').innerHTML = `<main class="seznam"><header class="zalozky"><a href="/">Zápasy</a><h1>Hráči</h1><a href="/zebricek">Žebříček</a><button id="tema"></button></header>` +
     (H.length ? `<div class="mrizka zahlavi"><span></span><span></span><span></span><span>Výhry nad sítí, prohry pod ní</span>${SLOUPCE.map(([k, t]) => `<button data-raz="${k}" aria-pressed="${k === razeni}">${t}</button>`).join('')}</div>` : '') +
     P.map((i, n) => { const h = H[i]; return `<a class="mrizka clovek" href="${adresa(h)}" data-i="${i}" aria-current="${i === kdo}"><span class="poradi">${h[razeni] < 0 ? '–' : `${n + 1}.`}</span><div class="listky"><div class="listek vyhry" role="img" aria-label="Výhry ${h.vyhry}"><b>${h.vyhry}</b></div><div class="listek prohry" role="img" aria-label="Prohry ${h.prohry}"><b>${h.prohry}</b></div></div>
       <div><h2>${esc(h.jmeno)}</h2><p>${tvar(h.zapasy.length, 'zápas', 'zápasy', 'zápasů')}</p></div><div class="snura"></div>${SLOUPCE.map(([k, , f]) => { const [a, b] = f(h); return `<div class="udaj${k === razeni ? ' raz' : ''}"><b${a === 0 || a === '–' ? ' class="nic"' : ''}>${a}</b><small>${b}</small></div>` }).join('')}</a>` }).join('') +

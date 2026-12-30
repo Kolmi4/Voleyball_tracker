@@ -32,10 +32,14 @@ def dopln_osoby(D, X, H, k, od, do):
             if (x, y, w, h, s) in X[g]: X[f][b] = X[g][x, y, w, h, s]
 
 def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M=G):
-    z = np.load(motion); SC = float(z['scale']); M = M @ np.diag([1/SC, 1/SC, 1]); a = int(z['start']); det = pickle.load(open(yolox, 'rb')); R = {}; tr = {}; vel = {}; seen = {}; ht = {}
-    for i, h in enumerate(zem(z)):
-        P = M @ h; L = na_kurtu(det[a + i], P, SC)
-        R[a + i] = {}
+    z = np.load(motion); R = sleduj(zem(z), pickle.load(open(yolox, 'rb')), int(z['start']), float(z['scale']), {}, M); pickle.dump(R, open(out, 'wb')); return R
+
+def sleduj(H, det, a, SC, stav, M=G):
+    """Sledování od snímku a (H začíná jím). Ve stav zůstane, kde kdo je, takže příští volání se stejným stav pokračuje na dalších snímcích."""
+    M = M @ np.diag([1/SC, 1/SC, 1]); R = {}; tr, vel, seen, ht = (stav.setdefault(k, {}) for k in ('tr', 'vel', 'seen', 'ht'))
+    for i, h in enumerate(H, a):
+        P = M @ h; L = na_kurtu(det[i], P, SC)
+        R[i] = {}
         # jistý hráč uvnitř kurtu se nezahazuje, i když je daleko od obou stop; kdo to je, rozhodne identita.py
         jasny = lambda d: d[1][4] > .6 and -.5 < d[0][0] < 8.5 and (d[0][1] < 7.5 or d[0][1] > 9.5)
         mimo = lambda d: not -.5 < d[0][0] < 8.5                                         # za postranní čárou: buď hráč, který tam doběhl, nebo divák
@@ -62,8 +66,8 @@ def run(motion='out/motion.npz', yolox='out/yolox.pkl', out='out/players.pkl', M
                 elif not occ: ht[k] = .95 * ht.get(k, hh) + .05 * hh
                 if n and np.hypot(*((g - tr[k]) * (1, .25))) > 2.0 + .1 * n: tr[k] = g; vel[k] = np.zeros(2); n = 0
                 if n: vel[k] = .8 * vel[k] + .2 * np.clip((g - tr[k]) / n, -.3, .3)
-                tr[k] = .5 * tr[k] + .5 * g; seen[k] = i; R[a + i][k] = (b, tuple(tr[k]))
-    pickle.dump(R, open(out, 'wb')); return R
+                tr[k] = .5 * tr[k] + .5 * g; seen[k] = i; R[i][k] = (b, tuple(tr[k]))
+    return R
 
 if __name__ == '__main__':
     R = run(*sys.argv[1:4]); n = len(R)

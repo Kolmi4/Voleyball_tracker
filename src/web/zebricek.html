@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="cs" data-tema="tmavy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Žebříček</title>
+<link rel="icon" href="data:,">
+<style>
+/*STYL*/
+/* odtud jen žebříček. Dělá se pro mobil: jeden sloupec, velká tlačítka, záložky dole pod palcem */
+body{max-width:560px;margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom));font-size:16px;line-height:24px;-webkit-text-size-adjust:100%}
+.skryty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.vrch{height:52px;display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--text2)}
+.vrch>*{min-height:44px;display:flex;align-items:center;gap:4px}.vrch a{margin-left:-6px}
+h1{font-size:28px;line-height:36px;margin:4px 0 16px;overflow-wrap:anywhere}
+h2{font-size:18px;line-height:24px;margin:32px 0 8px}
+.ticho{color:var(--text2)}
+.tl{display:grid;place-items:center;width:100%;min-height:56px;padding:8px 16px;border-radius:12px;background:var(--zvednute);font-size:17px;text-align:center}
+.tl.hlavni{background:var(--text);color:var(--plocha);font-weight:500}.tl:disabled{opacity:.4;cursor:default}
+.tl+.tl,.dvojtl{margin-top:12px}.dvojtl{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dvojtl .tl{margin:0}.dvojtl .tl:only-child{grid-column:1/-1}
+#obsah>.tl,#obsah form>.tl{margin-top:20px}
+
+.karty{position:fixed;inset:auto 0 0;z-index:3;background:var(--plocha);border-top:1px solid var(--linka);padding-bottom:env(safe-area-inset-bottom)}
+.karty div{max-width:560px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr)}
+.karty a{height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;line-height:16px;color:var(--text2)}
+.karty svg{width:24px;height:24px}.karty [aria-current=page]{color:var(--text)}.karty [aria-current=page] svg{color:var(--sit)}
+#vzkaz{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:4;max-width:528px;margin:auto;padding:14px 16px;border-radius:12px;background:var(--text);color:var(--plocha)}
+#vzkaz:empty,.potiz:empty{display:none}
+.potiz{margin-top:16px;padding:12px 16px;border-radius:12px;border:1.5px solid var(--lajna)}
+
+/* kdo dnes hraje */
+.vyber{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.vyber label{position:relative;display:flex;align-items:center;gap:10px;min-height:64px;padding:8px 14px;border-radius:12px;background:var(--zvednute);font-size:18px;border:2px solid transparent;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.vyber input,.prepinac input{width:22px;height:22px;flex:none;accent-color:var(--sit)}
+.vyber label:has(:checked){border-color:var(--sit)}
+
+/* zápas: dvě dvojice, mezi nimi síť, skóre na listech počitadla */
+.utkani{display:grid;grid-template-columns:minmax(0,1fr) 6px minmax(0,1fr);column-gap:13px}
+.utkani .sitka{position:relative;background:var(--sit);border-radius:3px}.sitka::before,.sitka::after{content:"";position:absolute;left:-7px;width:20px;height:8px;border-radius:4px;background:var(--mic)}.sitka::after{bottom:0}
+.tym{border:0;padding:0;min-width:0;display:grid;gap:8px;align-content:start}
+select{appearance:none;width:100%;height:52px;padding:0 30px 0 12px;border:0;border-radius:10px;font:inherit;font-size:18px;color:var(--text);background:var(--zvednute) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888e92' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 8px center/18px no-repeat;text-overflow:ellipsis;cursor:pointer}
+option{background:var(--plocha);color:var(--text)}
+.sance{padding:4px 0 12px;font-size:14px;line-height:18px;color:var(--text2)}.sance b{display:block;font-size:28px;line-height:34px;font-weight:500;color:var(--text)}
+.tabule{position:relative;display:block;height:124px;border-radius:6px;background:var(--list);box-shadow:0 4px 0 -1px var(--list-pod);cursor:text}
+.tym.b .tabule{--list:#b5303b;--list-pod:#8a222b}
+.tabule i,.mala::before,.mala::after{content:"";position:absolute;top:-7px;left:24%;width:8px;height:15px;margin-left:-4px;border:2px solid var(--krouzek);border-radius:50%}.tabule i+i,.mala::after{left:76%}
+.tabule input{width:100%;height:100%;padding:10px 0 0;border:0;border-radius:6px;background:none;color:#fff;text-align:center;font:600 92px/1 Bahnschrift,"DIN Alternate","Barlow",system-ui,sans-serif;font-stretch:75%;letter-spacing:-.02em}
+.tabule input::placeholder{color:rgba(255,255,255,.28)}
+.sedi{margin-top:20px;font-size:18px}.sedi span{color:var(--text2)}
+.dalsi{list-style:none;padding:0}
+.dalsi li{display:grid;grid-template-columns:minmax(0,1fr) 4px minmax(0,1fr);gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--linka)}
+.dalsi li::before{content:"";grid-area:1/2;background:var(--sit);border-radius:2px}
+.dalsi p{grid-row:1;overflow-wrap:anywhere}.dalsi p:first-child{grid-column:1;text-align:right}.dalsi p:nth-child(2){grid-column:3}
+.dalsi small{display:block;font-size:14px;line-height:20px;color:var(--text2)}.dalsi .kdo{grid-column:1/-1;text-align:center}
+
+/* tabulky */
+.poradi{table-layout:fixed}.poradi th,.poradi td{padding:0 3px;height:60px;font-size:16px}
+.poradi thead th{height:36px;font-size:12px;color:var(--text2)}
+.poradi :is(th,td):first-child{width:26px;color:var(--text2)}.poradi :is(th,td):nth-child(2){text-align:left;width:auto}
+.poradi :is(th,td):nth-child(3){width:52px}.poradi td:nth-child(3){font-size:20px;font-weight:500}
+.poradi :is(th,td):nth-child(4),.poradi :is(th,td):nth-child(5){width:30px}.poradi :is(th,td):nth-child(6){width:62px}.poradi :is(th,td):nth-child(7){width:44px}
+.poradi tbody tr{cursor:pointer}.poradi td a{display:flex;align-items:center;min-height:59px;font-size:18px;font-weight:500;white-space:normal;line-height:20px;overflow-wrap:anywhere}
+.poradi .nehraje :is(td,a){color:var(--text3);font-weight:400}
+.minus{color:var(--text2)}.nula{color:var(--text3)}
+.bilance{table-layout:fixed}.bilance th,.bilance td{height:48px;padding:0 4px;font-size:16px}.bilance thead th{height:36px;font-size:12px}.bilance :is(th,td):last-child{width:62px;padding-right:0}.bilance th:first-child{width:34%;color:var(--text);white-space:normal;line-height:20px;overflow-wrap:anywhere}.bilance thead th:first-child{color:var(--text2)}
+
+/* detail hráče */
+.souhrn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}
+.souhrn b{display:block;font-size:64px;line-height:64px;font-weight:500;font-variant-numeric:tabular-nums}
+.listky{display:flex;gap:12px;padding-top:8px}.listky figure{text-align:center;font-size:14px;line-height:20px;color:var(--text2)}
+.mala{position:relative;min-width:60px;height:60px;margin-bottom:8px;padding:8px 8px 0;border-radius:4px;display:grid;place-items:center;background:var(--list);color:var(--list-cislo);box-shadow:0 3px 0 -1px var(--list-pod);font-size:44px;line-height:1;font-weight:600;font-stretch:75%}
+.vyhry{--list:#24343e;--list-cislo:#fff;--list-pod:#15212a}.prohry{--list:#d5dbde;--list-cislo:#15232d;--list-pod:#b3bbc0}
+[data-tema=tmavy] .vyhry{--list:#ece3d0;--list-cislo:#1b1d1f;--list-pod:#b9ae96}[data-tema=tmavy] .prohry{--list:#3a4044;--list-cislo:#ececec;--list-pod:#24282b}
+.graf{display:block;width:100%;touch-action:pan-y;overflow:visible;cursor:crosshair;outline-offset:8px}
+.graf text{font-size:12px;fill:var(--text2)}.graf .ted{fill:var(--text);font-size:15px;font-weight:500}
+.graf .mriz{stroke:var(--linka)}.graf .krivka{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.graf .svisle{stroke:var(--text3)}.graf circle{fill:var(--sit);stroke:var(--plocha);stroke-width:2}
+
+/* historie a hráči */
+.radky{list-style:none;padding:0}.radky li{border-bottom:1px solid var(--linka)}
+.radky button{width:100%;min-height:64px;padding:8px 0;display:grid;align-items:center;gap:10px}
+.odehrany{grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr)}.odehrany span{color:var(--text2);line-height:20px;overflow-wrap:anywhere}.odehrany span:first-child{text-align:right}
+.odehrany .vic{color:var(--text);font-weight:500}.odehrany b{text-align:center;font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
+.clen{grid-template-columns:minmax(0,1fr) auto 18px}.clen b{font-size:18px;font-weight:500;overflow-wrap:anywhere}.clen span,.clen svg{color:var(--text2)}.clen.nehraje b{color:var(--text3);font-weight:400}
+dialog{width:min(100% - 24px,520px);max-height:calc(100dvh - 24px);margin:auto;padding:20px 16px 16px;border:0;border-radius:16px;background:var(--plocha);color:var(--text)}
+dialog::backdrop{background:rgba(0,0,0,.6)}dialog h2{margin:0 0 16px;font-size:20px;line-height:28px}
+.pole{display:block;margin-bottom:16px;color:var(--text2)}.pole input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14px;border:0;border-radius:10px;background:var(--zvednute);color:var(--text);font:inherit;font-size:20px}
+.prepinac{display:flex;align-items:center;gap:12px;min-height:52px}
+</style>
+</head>
+<body>
+<header class="vrch"><a href="/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Zápasy z videa</a><button id="tema"></button></header>
+<main id="obsah"></main>
+<p id="vzkaz" role="status"></p>
+<nav class="karty" aria-label="Obrazovky"><div></div></nav>
+<dialog id="okno"></dialog>
+<script type="module">
+import { NEJMENE, NEJVIC, blok, navaz, prohod, sance, serazene, sila, spocti } from '/zebricek.js'
+let D = /*DATA*/null
+/*SPOLECNE*/
+
+let V = spocti(D), vyber = null, pise = { zapas: '', skoreA: '', skoreB: '' }, uprava = null, posila = false, casovac      // vyber = rozdělaný výběr přítomných, pise = rozepsané skóre, uprava = zápas otevřený v okně
+const dnes = () => new Date().toLocaleDateString('sv')      // 2026-12-30 podle hodin telefonu
+const hrac = id => D.hraci.find(h => h.id === id), jm = id => esc(hrac(id).jmeno), spojka = T => T.map(jm).join(' a ')
+const podleJmena = H => [...H].sort((a, b) => a.jmeno.localeCompare(b.jmeno, 'cs'))
+const datum = (d, volby) => new Date(d + 'T12:00').toLocaleDateString('cs', volby), kratce = d => datum(d, { day: 'numeric', month: 'numeric' })
+const zmena = x => { const n = Math.round(x); return `<span class="${n > 0 ? '' : n ? 'minus' : 'nula'}">${n > 0 ? '+' : n ? '−' : ''}${Math.abs(n)}</span>` }
+const procenta = p => { const a = Math.round(100 * p); return [a, 100 - a] }
+const zapasyDne = d => serazene(D.zapasy.filter(z => z.den === d)), rating = () => Object.fromEntries(D.hraci.map(h => [h.id, V.hraci[h.id].rating]))
+const sanceA = z => { const R = rating(); return sance(sila(z.a, R), sila(z.b, R)) }
+const cislice = v => /^\d+$/.test(v) ? +v : null
+
+// data: jen tyhle dvě funkce vědí, kde jsou uložená
+const nacti = async () => { const r = await fetch('/zebricek/data'); if (!r.ok) throw 0; return r.json() }
+async function posli(co, J, hotovo = '') {
+  if (posila) return false
+  posila = true; vzkaz('')
+  try {
+    const r = await fetch('/zebricek/' + co, { method: 'POST', body: JSON.stringify({ verze: D.verze, ...J }) })
+    if (r.ok) { prijmi(await r.json()); vzkaz(hotovo); return true }
+    const veta = r.headers.get('Content-Type')?.startsWith('text/plain') ? await r.text() : 'Uložit se to nepovedlo, zkuste to znovu'
+    if (r.status === 409) prijmi(await nacti())
+    vzkaz(veta, true)
+  } catch { vzkaz('Nejde se spojit s počítačem, nic se neuložilo. Zkuste to znovu.', true) }
+  finally { posila = false }
+  return false
+}
+function prijmi(J) { D = J; V = spocti(D); ukaz() }
+function vzkaz(t, potiz) {      // v otevřeném okně se potíž ukáže přímo v něm, jinak by byla schovaná za ním
+  clearTimeout(casovac); const okno = $('#okno .potiz'); if (okno) okno.textContent = potiz && $('#okno').open ? t : ''
+  $('#vzkaz').textContent = $('#okno').open ? '' : t; if (t) casovac = setTimeout(() => { $('#vzkaz').textContent = '' }, potiz ? 8000 : 4000)
+}
+
+const misto = (id, nabidka, i) => `<select data-kdo="${id}" aria-label="${i + 1}. hráč">${nabidka.map(h => `<option value="${h.id}"${h.id === id ? ' selected' : ''}>${esc(h.jmeno)}</option>`).join('')}</select>`
+function utkani(z, nabidka, skore, sance) {
+  const strana = (p, S) => `<fieldset class="tym ${p}"><legend class="skryty">Dvojice ${S}</legend>${z[p].map((id, i) => misto(id, nabidka, i)).join('')}${sance ? `<p class="sance"><b>${sance[+(p === 'b')]} %</b>šance na výhru</p>` : '<p></p>'}
+    <label class="tabule"><i></i><i></i><input name="skore${S}" value="${esc(skore['skore' + S])}" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="0" aria-label="Skóre dvojice ${S}"></label></fieldset>`
+  return `<div class="utkani">${strana('a', 'A')}<div class="sitka"></div>${strana('b', 'B')}</div>${z.sedi.length ? `<p class="sedi"><span>Sedí</span> ${spojka(z.sedi)}</p>` : ''}`
+}
+
+const OBRAZOVKY = {
+  dnes() {
+    const den = D.dny.find(d => d.datum === dnes()), odehrano = zapasyDne(dnes()), H = podleJmena(D.hraci.filter(h => h.aktivni || vyber?.has(h.id)))
+    if (!D.hraci.length) return `<h1>Dnes hrajeme</h1><p class="ticho">Nejdřív přidejte hráče, potom se tu sestaví týmy.</p><a class="tl hlavni" style="margin-top:20px" href="#hraci">Přidat hráče</a>`
+    if (vyber || !den) {
+      const P = vyber ?? new Set, n = P.size, chybi = NEJMENE - n, navic = n - NEJVIC
+      return `<h1>Kdo dnes hraje?</h1><form data-co="pritomni"><div class="vyber">${H.map(h => `<label><input type="checkbox" value="${h.id}"${P.has(h.id) ? ' checked' : ''}>${esc(h.jmeno)}</label>`).join('')}</div>
+        <p class="ticho" role="status">${chybi > 0 ? `Hrajeme 2 na 2, vyberte ještě aspoň ${tvar(chybi, 'hráče', 'hráče', 'hráčů')}.` : navic > 0 ? `Týmy jdou sestavit nejvýš pro ${NEJVIC} hráčů, odeberte ${tvar(navic, 'hráče', 'hráče', 'hráčů')}.` : `Vybráno ${tvar(n, 'hráč', 'hráči', 'hráčů')}, blok bude mít ${n === 5 ? '5 zápasů' : '3 zápasy'}.`}</p>
+        <button class="tl hlavni"${chybi > 0 || navic > 0 ? ' disabled' : ''}>Sestavit týmy</button>${den ? '<button type="button" class="tl" data-co="zpet">Zpátky</button>' : ''}</form>`
+    }
+    const [z, ...dal] = den.blok, tlacitka = `<div class="dvojtl"><button class="tl" data-co="zmenit">Změnit hráče</button>${z ? '<button class="tl" data-co="blok">Nový blok</button>' : ''}</div>`
+    if (!z) return `<h1>Blok je odehraný</h1><p class="ticho">Dnes ${tvar(odehrano.length, 'zápas', 'zápasy', 'zápasů')}. Hrají ${den.pritomni.map(jm).join(', ')}.</p><button class="tl hlavni" data-co="blok">Sestavit další blok</button>${tlacitka}`
+    const klic = dnes() + (odehrano.at(-1)?.poradi ?? 0); if (pise.zapas !== klic) pise = { zapas: klic, skoreA: '', skoreB: '' }
+    return `<h1>${odehrano.length + 1}. zápas dnes</h1><form data-co="vysledek">${utkani(z, podleJmena(den.pritomni.map(hrac)), pise, procenta(sanceA(z)))}<button class="tl hlavni">Uložit výsledek</button></form>
+      ${dal.length ? `<h2>Další v bloku</h2><ol class="dalsi">${dal.map(y => { const [a, b] = procenta(sanceA(y)); return `<li><p>${spojka(y.a)}<small>${a} %</small></p><p>${spojka(y.b)}<small>${b} %</small></p>${y.sedi.length ? `<small class="kdo">Sedí ${spojka(y.sedi)}</small>` : ''}</li>` }).join('')}</ol>` : ''}<div style="height:12px"></div>${tlacitka}`
+  },
+  zebricek() {
+    const poradi = (a, b) => b.aktivni - a.aktivni || V.hraci[b.id].rating - V.hraci[a.id].rating || a.jmeno.localeCompare(b.jmeno, 'cs')
+    return `<h1>Žebříček</h1>${D.hraci.length ? `<table class="poradi"><thead><tr><th><span class="skryty">Pořadí</span></th><th>Hráč</th><th>Rating</th><th><abbr title="Výhry">V</abbr></th><th><abbr title="Prohry">P</abbr></th><th>Úspěšnost</th><th>Změna</th></tr></thead><tbody>${[...D.hraci].sort(poradi).map((h, i) => { const v = V.hraci[h.id]; return `<tr${h.aktivni ? '' : ' class="nehraje"'} data-hrac="${h.id}"><td>${h.aktivni ? `${i + 1}.` : ''}</td><td><a href="#hrac-${h.id}">${esc(h.jmeno)}</a></td><td>${Math.round(v.rating)}</td><td>${v.vyhry}</td><td>${v.prohry}</td><td>${podil(v.vyhry, v.vyhry + v.prohry)}</td><td>${zmena(v.zmena)}</td></tr>` }).join('')}</tbody></table>
+      <p class="ticho" style="margin-top:16px;font-size:14px;line-height:20px">${V.posledniDen ? `Změna je za poslední hrací den, ${kratce(V.posledniDen)}` : 'Zatím bez zápasu, pořadí je podle počáteční bilance.'}</p>` : '<p class="ticho">Zatím tu nikdo není. Hráče přidáte na záložce Hráči.</p>'}`
+  },
+  hrac(id) {
+    const h = hrac(id), v = V.hraci[id], n = v.vyvoj.length
+    const tab = (nadpis, kdo, S) => { const R = Object.entries(S).sort(([, a], [, b]) => b[0] + b[1] - a[0] - a[1]); return `<h2>${nadpis}</h2>${R.length ? `<table class="bilance"><thead><tr><th>${kdo}</th><th>Zápasů</th><th>Výhry</th><th>Prohry</th><th>Úspěšnost</th></tr></thead><tbody>${R.map(([x, [a, b]]) => `<tr><th scope="row">${jm(+x)}</th><td>${a + b}</td><td>${a}</td><td>${b}</td><td>${podil(a, a + b)}</td></tr>`).join('')}</tbody></table>` : '<p class="ticho">Zatím žádný zápas.</p>'}` }
+    return `<h1>${esc(h.jmeno)}</h1><div class="souhrn"><div><b>${Math.round(v.rating)}</b><span class="ticho">rating, ${podil(v.vyhry, v.vyhry + v.prohry) === '–' ? 'zatím bez zápasu' : `${podil(v.vyhry, v.vyhry + v.prohry)} výher`}</span></div>
+      <div class="listky"><figure><div class="mala vyhry">${v.vyhry}</div>výhry</figure><figure><div class="mala prohry">${v.prohry}</div>prohry</figure></div></div>
+      <h2>Vývoj ratingu</h2>${n ? graf(v) : '<p class="ticho">Ukáže se po prvním zápase zapsaném v appce.</p>'}
+      ${tab('Se spoluhráčem', 'Spoluhráč', v.spolu)}${tab('Proti soupeři', 'Soupeř', v.proti)}
+      <p class="ticho" style="margin-top:16px;font-size:14px;line-height:20px">${h.vyhry + h.prohry ? `Ve dvojicích je jen ${tvar(n, 'zápas zapsaný', 'zápasy zapsané', 'zápasů zapsaných')} v appce. Počáteční bilance ${h.vyhry}:${h.prohry} složení týmů nemá.` : ''}</p>`
+  },
+  historie() {
+    const dny = [...new Set(serazene(D.zapasy).map(z => z.den))].reverse()
+    return `<h1>Historie</h1>${dny.length ? dny.map(d => `<h2>${datum(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2><ul class="radky">${zapasyDne(d).reverse().map(z => { const a = z.skoreA > z.skoreB; return `<li><button class="odehrany" data-zapas="${z.id}" aria-label="Upravit zápas ${spojka(z.a)} proti ${spojka(z.b)}, ${z.skoreA}:${z.skoreB}"><span${a ? ' class="vic"' : ''}>${spojka(z.a)}</span><b>${z.skoreA}:${z.skoreB}</b><span${a ? '' : ' class="vic"'}>${spojka(z.b)}</span></button></li>` }).join('')}</ul>`).join('') + '<p class="ticho" style="margin-top:16px;font-size:14px;line-height:20px">Klepnutím zápas opravíte nebo smažete.</p>' : '<p class="ticho">Zatím žádný zápas. Objeví se tu po uložení prvního výsledku.</p>'}`
+  },
+  hraci() {
+    return `<h1>Hráči</h1><ul class="radky">${podleJmena(D.hraci).sort((a, b) => b.aktivni - a.aktivni).map(h => `<li><button class="clen${h.aktivni ? '' : ' nehraje'}" data-clen="${h.id}"><b>${esc(h.jmeno)}</b><span>${h.aktivni ? '' : 'nehraje, '}na začátku ${h.vyhry}:${h.prohry}</span>${ikona('m9 18 6-6-6-6')}</button></li>`).join('')}</ul><button class="tl hlavni" data-clen="">Přidat hráče</button>`
+  },
+}
+const KARTY = [['dnes', 'Hrajeme', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 12c3-1 6-1 8.5 1M12 12c-.5-3.500-2.500-6-5.500-7.500M12 12c-2 2.500-3 5-2.500 8.600'], ['zebricek', 'Žebříček', 'M4 20v-7h5v7M9 20V5h6v15M15 20v-10h5v10M3 20h18'], ['historie', 'Historie', 'M3.500 12a8.500 8.500 0 1 0 2.500-6L3.500 8.500M3.500 4v4.500H8M12 7.500V12l3 2'], ['hraci', 'Hráči', 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M2.500 20c.3-3.700 2.800-6 6.500-6s6.200 2.300 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6M18 14.500c2 .8 3.300 2.700 3.500 5.500']]
+
+function ukaz() {
+  const [k, id] = location.hash.slice(1).split('-'), kde = k === 'hrac' && hrac(+id) ? 'hrac' : k !== 'hrac' && OBRAZOVKY[k] ? k : 'dnes'
+  $('#obsah').innerHTML = OBRAZOVKY[kde](+id)
+  $('.karty div').innerHTML = KARTY.map(([a, t, i]) => `<a href="#${a}"${a === (kde === 'hrac' ? 'zebricek' : kde) ? ' aria-current="page"' : ''}>${ikona(i)}${t}</a>`).join('')
+  document.title = $('h1').textContent; if (kde === 'hrac' && $('.graf')) ozivGraf(V.hraci[+id], +id)
+}
+
+// vývoj ratingu: jedna čára, první bod je rating ze začátku; prst nebo šipky ukážou jednotlivé zápasy
+const GW = 360, GH = 190, GL = 40, GP = 44, GN = 26, GD = 22      // rozměry a okraje: vlevo hodnoty, vpravo poslední číslo, nahoře popisek, dole datum
+function osy(v) {
+  const Y = [v.start, ...v.vyvoj.map(b => b.rating)], min = Math.min(...Y), max = Math.max(...Y), krok = [10, 20, 50, 100, 200, 500].find(k => (max - min) / k <= 3.5) ?? 1000, od = Math.floor(min / krok) * krok, po = Math.max(od + krok, Math.ceil(max / krok) * krok)
+  return { Y, krok, od, po, x: i => GL + i / (Y.length - 1) * (GW - GL - GP), y: r => GN + (po - r) / (po - od) * (GH - GN - GD) }
+}
+function graf(v) {
+  const { Y, krok, od, po, x, y } = osy(v), n = Y.length - 1, den = b => kratce(D.zapasy.find(z => z.id === b.zapas).den)
+  return `<svg class="graf" viewBox="0 0 ${GW} ${GH}" tabindex="0" role="slider" aria-label="Vývoj ratingu po zápasech" aria-valuemin="0" aria-valuemax="${n}">${Array.from({ length: Math.round((po - od) / krok) + 1 }, (_, i) => od + i * krok).map(r => `<path class="mriz" d="M${GL} ${y(r)}H${GW - GP}"/><text x="${GL - 8}" y="${y(r) + 4}" text-anchor="end">${r}</text>`).join('')}
+    <path class="krivka" d="M${Y.map((r, i) => `${x(i).toFixed(1)} ${y(r).toFixed(1)}`).join('L')}"/><path class="svisle"/><circle r="5"/><text class="ted" y="12"></text>
+    <text x="${GL}" y="${GH - 4}">začátek</text><text x="${GW - GP}" y="${GH - 4}" text-anchor="end">${den(v.vyvoj.at(-1))}</text></svg>`
+}
+function ozivGraf(v, id) {
+  const g = $('.graf'), { Y, x, y } = osy(v), n = Y.length - 1; let kde = n
+  const na = i => {
+    kde = Math.max(0, Math.min(n, i)); const b = v.vyvoj[kde - 1], z = b && D.zapasy.find(q => q.id === b.zapas), o = z && V.zapasy[z.id].zmeny[id], t = z ? `${kratce(z.den)} ${o > 0 ? 'výhra' : 'prohra'} ${(z.a.includes(id) ? [z.skoreA, z.skoreB] : [z.skoreB, z.skoreA]).join(':')}, rating ${Math.round(b.rating)} (${zmena(o).replace(/<[^>]+>/g, '')})` : `Na začátku ${Math.round(Y[0])}`
+    g.querySelector('circle').setAttribute('cx', x(kde)); g.querySelector('circle').setAttribute('cy', y(Y[kde])); g.querySelector('.svisle').setAttribute('d', `M${x(kde)} ${GN - 6}V${GH - GD}`)
+    const p = g.querySelector('.ted'); p.textContent = t; const s = p.getComputedTextLength() / 2; p.setAttribute('x', Math.max(0, Math.min(GW - 2 * s, x(kde) - s))); g.ariaValueNow = kde; g.ariaValueText = t
+  }
+  for (const u of ['pointermove', 'pointerdown']) g.addEventListener(u, e => { const r = g.getBoundingClientRect(); na(Math.round(((e.clientX - r.x) / r.width * GW - GL) / (GW - GL - GP) * n)) })
+  g.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') na(n) })
+  g.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (d) { e.preventDefault(); na(kde + d) } })
+  na(n)
+}
+
+// okno pro úpravu zápasu a hráče
+function oknoZapasu() {
+  $('#okno').innerHTML = `<form data-co="oprava"><h2>Zápas ${kratce(D.zapasy.find(z => z.id === uprava.id)?.den ?? dnes())}</h2>${utkani(uprava, podleJmena(D.hraci), uprava)}<p class="potiz" role="alert"></p><button class="tl hlavni" style="margin-top:20px">Uložit opravu</button><div class="dvojtl"><button type="button" class="tl" data-co="zavrit">Zrušit</button><button type="button" class="tl" data-co="smazat">Smazat zápas</button></div></form>`
+}
+function oknoHrace(h) {
+  $('#okno').innerHTML = `<form data-co="clen" data-id="${h?.id ?? ''}"><h2>${h ? 'Upravit hráče' : 'Nový hráč'}</h2><label class="pole">Jméno<input name="jmeno" value="${esc(h?.jmeno ?? '')}" maxlength="24" autocomplete="off"></label>
+    <p class="ticho" style="margin-bottom:8px">Kolik už má výher a proher z doby před appkou:</p><div class="dvojtl" style="margin:0"><label class="pole">Výhry<input name="vyhry" value="${h?.vyhry ?? 0}" inputmode="numeric" maxlength="4" autocomplete="off"></label><label class="pole">Prohry<input name="prohry" value="${h?.prohry ?? 0}" inputmode="numeric" maxlength="4" autocomplete="off"></label></div>
+    <label class="prepinac"><input type="checkbox" name="aktivni"${h?.aktivni ?? true ? ' checked' : ''}>Hraje s námi</label><p class="potiz" role="alert"></p><button class="tl hlavni" style="margin-top:16px">Uložit</button><button type="button" class="tl" data-co="zavrit">Zrušit</button></form>`
+}
+const zavri = () => { $('#okno').close(); $('#okno').innerHTML = ''; uprava = null }
+const novyBlok = P => posli('den', { datum: dnes(), pritomni: P, blok: blok(P, rating(), zapasyDne(dnes())) })
+
+addEventListener('click', async e => {
+  const b = e.target.closest('button[data-co],[data-zapas],[data-clen],#tema,[data-hrac]'); if (!b) return
+  const d = b.dataset, den = D.dny.find(x => x.datum === dnes())
+  if (b.id) prepniVzhled()
+  else if (d.hrac) location.hash = 'hrac-' + d.hrac
+  else if (d.zapas) { uprava = { ...D.zapasy.find(z => z.id === +d.zapas) }; oknoZapasu(); $('#okno').showModal() }
+  else if (d.clen !== undefined) { oknoHrace(hrac(+d.clen)); $('#okno').showModal() }
+  else if (d.co === 'zavrit') zavri()
+  else if (d.co === 'zmenit') { vyber = new Set(den.pritomni); ukaz(); scrollTo(0, 0) }
+  else if (d.co === 'zpet') { vyber = null; ukaz() }
+  else if (d.co === 'blok') novyBlok(den.pritomni)
+  else if (d.co === 'smazat') {
+    if (!d.jiste) { d.jiste = 1; b.textContent = 'Opravdu smazat'; return }
+    if (await posli('smazat', { id: uprava.id })) { zavri(); vzkaz('Zápas je smazaný, rating se přepočítal') }
+  }
+})
+addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, co = f.dataset.co, p = n => f.elements[n].value.trim()
+  if (co === 'pritomni') { if (await novyBlok([...vyber])) { vyber = null; ukaz(); scrollTo(0, 0) } }
+  else if (co === 'vysledek') { const z = D.dny.find(x => x.datum === pise.zapas.slice(0, 10)).blok[0]; if (await posli('zapas', { ...z, den: pise.zapas.slice(0, 10), skoreA: cislice(p('skoreA')), skoreB: cislice(p('skoreB')), zdroj: 'manual' }, 'Výsledek je uložený')) scrollTo(0, 0) }
+  else if (co === 'oprava') { const { id, a, b, sedi } = uprava; if (await posli('zapas', { id, a, b, sedi, skoreA: cislice(p('skoreA')), skoreB: cislice(p('skoreB')) })) { zavri(); vzkaz('Oprava je uložená, rating se přepočítal') } }
+  else if (co === 'clen') { if (await posli('hrac', { id: +f.dataset.id || null, jmeno: p('jmeno'), vyhry: cislice(p('vyhry')), prohry: cislice(p('prohry')), aktivni: f.elements.aktivni.checked })) { zavri(); vzkaz('Hráč je uložený') } }
+})
+addEventListener('input', e => { const n = e.target.name; if (n?.startsWith('skore')) (uprava ?? pise)[n] = e.target.value })
+addEventListener('change', e => {
+  const t = e.target
+  if (t.matches('.vyber input')) { vyber ??= new Set; vyber[t.checked ? 'add' : 'delete'](+t.value); ukaz(); $(`.vyber [value="${t.value}"]`).focus() }
+  else if (t.matches('select')) {      // vybraný hráč si místo prohodí s tím, kdo tu byl
+    const kdo = +t.dataset.kdo, kym = +t.value
+    if (uprava) { uprava = prohod(uprava, kdo, kym); return oknoZapasu() }
+    const den = D.dny.find(x => x.datum === dnes()), z = prohod(den.blok[0], kdo, kym)
+    posli('den', { ...den, blok: [z, ...navaz(den.blok.slice(1), z.sedi)] }).then(ok => ok || ukaz())
+  }
+})
+addEventListener('focusin', e => { if (e.target.matches('.tabule input')) e.target.select() })
+$('#okno').addEventListener('close', () => { uprava = null })
+addEventListener('hashchange', () => { vyber = null; ukaz(); scrollTo(0, 0) })
+
+// ostatní telefony: změny se načtou samy, ale ne pod rukama tomu, kdo zrovna něco vyplňuje
+async function obnov() {
+  if (document.hidden || posila || $('#okno').open || document.activeElement.matches('input,select')) return
+  try { const J = await nacti(); if (J.verze !== D.verze && !posila && !$('#okno').open) prijmi(J) } catch {}
+}
+setInterval(obnov, 10000); addEventListener('visibilitychange', obnov)
+tema(vzhled); ukaz()
+</script>
+</body>
+</html>
