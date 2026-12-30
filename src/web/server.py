@@ -3,12 +3,12 @@ Použití: server.py [--data složka projektu s out a data] [--port 8765] [--wif
 import argparse, cv2, functools, glob, ipaddress, json, numpy as np, os, pickle, re, shutil, socket, threading, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
-from zapas import ID, TADY, data, pisky, polohy, vloz
+from zapas import ID, TADY, data, hodnoceni, mic, pisky, polohy, primo, vloz
 from hraci import drahy, hraci
 from novy import PRIPONY, REZERVA, slozka, uloz_video, zkontroluj_rohy
 from opravy import opravene, zkontroluj
 from statistiky import FPS, rychlosti
-from vypocet import bezi, cekajici, spust, stav, zapomen, zastav
+from vypocet import bezi, cekajici, cti, spust, stav, zapomen, zastav
 
 def video(cesta):
     """(čas natočení, délka v sekundách, snímků za sekundu). Z metadat se bere jen čas, může v nich být i poloha."""
@@ -83,12 +83,28 @@ def zapasy(koren):
         except Exception: traceback.print_exc(); chyby.append(n)
     return Z, chyby
 
+@functools.lru_cache(4)
+def rozdelane(cesta, zmeneno):
+    """Skóre z rozdělaného výpočtu, kolik je v něm výměn a posledních osm z nich. Vítěze té úplně poslední může změnit ještě další podání."""
+    if not (d := cti(cesta)): raise FileNotFoundError(cesta)
+    s = opravene(d['surove'], d.get('skoky', ()), [])[0]; V = s['vymeny']; dopady = [(mic({}, r)[1], hodnoceni(r)) for r in V]      # kde hráči stáli, se počítá až nakonec, místo dopadu je vidět i bez nich
+    return dict(skore=s['skore'], vymen=len(V), body=[{c: r[c] for c in ('vitez', 'zdroj', 'autor', 'skore')} for r in V[-8:]], dopady=[g for g, h in dopady if primo(g, h)])
+
+def kde_je(s):
+    """Stav čekajícího zápasu, u počítaného i s tím, co z něj už je."""
+    J = stav(s) | dict(prubeh=None); p = os.path.join(s, 'prubeh.json')
+    if J['stav'] == 'bezi' and J['navaze']:      # bez navázání jsou v souboru ještě výsledky ze starých rohů
+        try: J['prubeh'] = rozdelane(p, os.path.getmtime(p))
+        except FileNotFoundError: pass                                     # první výsledky ještě nejsou, nebo výpočet právě skončil
+        except Exception: traceback.print_exc()
+    return J
+
 def cekaji(koren):
     """Zápasy, které mají video a rohy kurtu, ale ještě ne výsledky: ([řádky seznamu], [složky, které nejdou načíst])."""
     out, chyby = [], []
     for s in cekajici(koren):
         n = os.path.basename(s)
-        try: J = vedle(os.path.join(s, 'udalosti.json'), 'rohy.json', None); cas, delka, _ = video(najdi_film(koren, n)); out.append(dict(zapas=n, video=os.path.basename(J['video']), roh=J['roh'], casrohu=J['cas'], nazev=f'Zápas {n}', cas=cas, delka=delka, skore=[0, 0], jmena={k: k for k in ID}, slapano='', stred={}, body=[], dopady=[], **stav(s)))
+        try: J = vedle(os.path.join(s, 'udalosti.json'), 'rohy.json', None); cas, delka, _ = video(najdi_film(koren, n)); out.append(dict(zapas=n, video=os.path.basename(J['video']), roh=J['roh'], casrohu=J['cas'], nazev=f'Zápas {n}', cas=cas, delka=delka, skore=[0, 0], jmena={k: k for k in ID}, slapano='', stred={}, body=[], dopady=[], **kde_je(s)))
         except Exception: traceback.print_exc(); chyby.append(n)
     return out, chyby
 
@@ -128,7 +144,7 @@ class Stranka(BaseHTTPRequestHandler):
         n = slozka(os.path.basename(cesta)); s = os.path.join(koren, 'out', 'nove', n); os.makedirs(s, exist_ok=True)
         with self.zamek: zapomen(s); uloz(os.path.join(s, 'rohy.json'), dict(video=cesta, cas=round(cas, 3), snimek=int(cas * fps + .01), roh=roh))
         self.odpovez(json.dumps(dict(zapas=n)).encode(), 'application/json; charset=utf-8')
-    def stavy(self): self.odpovez(json.dumps({os.path.basename(s): stav(s) for s in cekajici(self.server.koren)}, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+    def stavy(self): self.odpovez(json.dumps({os.path.basename(s): kde_je(s) for s in cekajici(self.server.koren)}, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
     def vypocet(self, n, co):
         """Spustí nebo zastaví výpočet a vrátí, jak na tom zápasy jsou. Běží vždycky jen jeden, dva najednou by zabraly celý procesor."""
         S = {os.path.basename(s): s for s in cekajici(self.server.koren)}

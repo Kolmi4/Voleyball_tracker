@@ -47,6 +47,10 @@ def hodnoceni(r):
     if out and r.get('rucne'): out[-1][1] = None
     return out
 
+def primo(dopad, h):
+    """Dopad přímo z útoku, nikdo už se míče nedotkl. h = hodnoceni výměny."""
+    return bool(dopad and h and h[-1][0] == 'útok')
+
 def teplo(xy):
     """Průhledné PNG přes celý výřez s kurtem: čím sytější, tím déle tam hráč stál. Barvu mu dá stránka. K tomu místo, kde stál nejvíc."""
     H = np.histogram2d(xy[:, 1], xy[:, 0], bins=(88, 48), range=((-3, 19), (-2, 10)))[0].astype(np.float32); H = cv2.GaussianBlur(H, (0, 0), 2)
@@ -101,7 +105,7 @@ def data(s, PL, nazev):
         p = {k: na_hriste(k, o['xy']) for k, o in polohy(PL, [r]).items()}; (doteky, dopad), h = mic(PL, r), hodnoceni(r); M.append(slapano(p))
         V.append({c: r[c] for c in ('podani', 'delka', 'prelety', 'vitez', 'skore', 'zdroj', 'autor', 'chyba', 'rychlost', 'jistota', 'duvod')} | dict(
             snimek=r.get('snimek', r['zacatek']), rucne=r.get('rucne'), pridany='po' in r, puvodni=(q := r.get('puvodni')) and {c: q[c] for c in ('vitez', 'zdroj', 'autor', 'chyba', 'rychlost')} | dict(hodnoceni=hodnoceni(q)),
-            cas=r['zacatek'] / FPS, doteky=doteky, hodnoceni=h, primo=bool(dopad and h and h[-1][0] == 'útok'), kdo=[d['kdo'] for d in platne(r)[0]], dopad=dopad, stopy={k: stopy(k, q) for k, q in p.items()}, slapano=maska(M[-1]), pohyb=pohyb(PL, r)))
+            cas=r['zacatek'] / FPS, doteky=doteky, hodnoceni=h, primo=primo(dopad, h), kdo=[d['kdo'] for d in platne(r)[0]], dopad=dopad, stopy={k: stopy(k, q) for k, q in p.items()}, slapano=maska(M[-1]), pohyb=pohyb(PL, r)))
     t = {k: teplo(q) for k, q in pol.items() if len(q)}
     return {c: s[c] for c in ('skore', 'sety', 'jmena', 'tymy', 'hraci', 'metry', 'rychlost')} | dict(
         nazev=nazev, pisky=pisky(), slapano=maska(cely_zapas(M)), vymeny=V, teplo={k: v[0] for k, v in t.items()}, vrchol={k: v[1] for k, v in t.items()}, stred={k: np.round(np.median(q, 0), 1).tolist() if len(q) else None for k, q in pol.items()})

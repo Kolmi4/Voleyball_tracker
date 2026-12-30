@@ -58,10 +58,29 @@ h2{font-size:15px;color:var(--text2);font-weight:400;padding:24px 16px 8px}
 .novy p{color:var(--text2);max-width:44ch}.novy strong{display:block;font-size:18px;line-height:28px;font-weight:500;color:var(--text)}
 .novy.nad{border-color:var(--sit);background:var(--zvednute)}
 .pracuje .prubeh::before{background:var(--linka)}
-.prubeh>em{position:absolute;left:0;top:50%;height:4px;margin-top:-2px;background:var(--sit)}
 .pracuje{grid-template-columns:64px calc(20px + 32px*var(--cifer)) minmax(120px,220px) minmax(0,1fr) 144px}
 .pracuje p{position:absolute;left:0;right:0;top:calc(50% + 20px);color:var(--text2);line-height:20px;overflow-wrap:anywhere}.pracuje .co{top:auto;bottom:calc(50% + 20px);color:var(--text);font-size:18px}
 .akce{display:grid;gap:8px}.akce .tlacitko:not(.hlavni){background:color-mix(in srgb,var(--text) 10%,transparent)}
+
+/* počítaný zápas je nad seznamem jako velké počitadlo, body v něm přibývají, jak výpočet postupuje */
+.prenos{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:40px 1fr;gap:20px 32px;height:372px;padding:20px 24px 24px;margin-bottom:8px;border-radius:16px;background:var(--zvednute)}
+.prenos header{grid-column:1/-1;display:flex;align-items:center;gap:20px;color:var(--text2)}
+.prenos h2{font-size:18px;font-weight:500;color:var(--text);padding:0;white-space:nowrap}
+.prenos header i{flex:none;width:120px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--sit) var(--p),var(--linka) var(--p))}
+.prenos header p{margin:0 auto 0 -8px;font-variant-numeric:tabular-nums}
+.prenos .tlacitko{background:color-mix(in srgb,var(--text) 10%,transparent)}
+.prenos .listy{gap:40px;align-content:center;padding-left:2px}
+.prenos .cislo{width:calc(28px + 44px*var(--cifer));height:116px;perspective:300px}
+.prenos .cislo b{font-size:104px;line-height:100px;padding-top:14px;border-radius:5px;transform-origin:50% 0}
+.prenos .cislo i{width:8px;height:18px;top:-8px;margin-left:-4px;border-width:2px;z-index:2}
+.pas{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:calc(100%/var(--n));align-self:center;height:272px;margin-right:-8px}
+.pas::before{content:"";position:absolute;left:-16px;right:8px;top:50%;height:6px;margin-top:-3px;border-radius:3px;background:var(--sit)}
+.pas>p{position:absolute;left:0;bottom:0;line-height:24px}.pas>p.b{top:0;bottom:auto}.pas>.jmena{font-size:16px;font-weight:500}.pas>.vysvetleni{left:auto;right:8px;font-size:13px;color:var(--text2)}
+.vymena{display:grid;grid-template-rows:1fr 1fr;min-width:0;margin:44px 0}
+.vymena span{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;padding-bottom:20px;font-size:13px;line-height:16px;color:var(--text2);white-space:nowrap}
+.vymena .a{grid-row:2;justify-content:flex-start;padding:20px 0 0}
+.vymena b{font-size:22px;line-height:24px;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+.vymena:last-child span::after{content:"";position:absolute;inset:0 4px 10px;border:1.5px dashed var(--text3);border-radius:10px}.vymena:last-child .a::after{inset:10px 4px 0}
 
 .kurt{position:sticky;top:0;height:100svh;min-height:600px;overflow:hidden;background:var(--pisek);color:var(--na-pisku)}
 .pisek{position:absolute;background:var(--pisek) center/cover;background-blend-mode:hard-light}
@@ -127,47 +146,77 @@ const doba = t => t === null ? '' : `${Math.floor(t / 60)}:${String(Math.floor(t
 const den = c => !c ? 'Bez data' : new Date(c).toLocaleDateString('cs', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const cifer = Math.max(1, ...Z.flatMap(z => z.skore).map(n => String(n).length))
 const listy = S => `<div class="listy">${[1, 0].map(t => `<div class="cislo ${'ab'[t]}"><i></i><i></i><b>${S[t]}</b></div>`).join('')}</div>`
-const jmena = z => [1, 0].map(t => `<div${!z.stav && z.skore[t] > z.skore[1 - t] ? ' class="vic"' : ''}>${esc(z.jmena['AB'[t] + 1])} a ${esc(z.jmena['AB'[t] + 2])}</div>`).join('')
+const dvojice = (z, t) => `${esc(z.jmena['AB'[t] + 1])} a ${esc(z.jmena['AB'[t] + 2])}`
+const jmena = z => [1, 0].map(t => `<div${!z.stav && z.skore[t] > z.skore[1 - t] ? ' class="vic"' : ''}>${dvojice(z, t)}</div>`).join('')
+const nazev = z => z.cas ? `Zápas ${+z.cas.slice(8, 10)}. ${+z.cas.slice(5, 7)}. v ${kdy(z)}` : esc(z.nazev)
 
 const dlouho = m => { const r = m < 59.5 ? Math.max(1, Math.round(m)) : Math.round(m / 10) * 10; return r < 60 ? `${r} min` : `${Math.floor(r / 60)} h${r % 60 ? ` ${r % 60} min` : ''}` }
 let jiste = null, potiz = null, casovac      // zápas, u kterého se čeká na potvrzení zastavení, a zápas, u kterého se poslední klik nepovedl
 // [nadpis, popis, tlačítka] zápasu, který ještě nemá výsledky
 function vypocet(z) {
   const jiny = Z.find(y => y !== z && y.stav === 'bezi'), tl = (co, t, h) => `<button class="tlacitko${h ? ' hlavni' : ''}" data-co="${co}">${t}</button>`, rohy = tl('rohy', 'Upravit rohy'), ne = potiz === z.zapas && 'Nepovedlo se to, zkuste to znovu'
-  if (z.stav === 'bezi') return [`Počítá se, ${z.hotovo} %`, ne || (jiste === z.zapas ? 'Příště by začal od začátku' : z.zbyva === null ? 'Odhad času bude za chvíli' : `Zbývá asi ${dlouho(z.zbyva)}`), tl('zastavit', jiste === z.zapas ? 'Opravdu zastavit' : 'Zastavit')]
-  const [n, p, t] = { ceka: ['Čeká na výpočet', `Zabere asi ${dlouho(z.delka * 1.3 / 60)}`, 'Spočítat zápas'], chyba: ['Výpočet se nepovedl', z.chyba, 'Zkusit znovu'], preruseno: ['Výpočet se přerušil', 'Začne znovu od začátku', 'Spočítat znovu'] }[z.stav]      // minuta záznamu se počítá 1 až 1,3 minuty
+  if (z.stav === 'bezi') return ['', ne || (jiste === z.zapas ? z.navaze ? 'Příště naváže tam, kde skončil' : 'Příště by začal od začátku' : `počítá se, ${z.hotovo} %, ` + (z.zbyva === null ? 'odhad času bude za chvíli' : `zbývá asi ${dlouho(z.zbyva)}`)), tl('zastavit', jiste === z.zapas ? 'Opravdu zastavit' : 'Zastavit')]
+  const [n, p, t] = z.navaze && z.stav !== 'chyba' ? [z.stav === 'ceka' ? 'Výpočet je zastavený' : 'Výpočet se přerušil', 'Naváže tam, kde skončil', 'Pokračovat'] : { ceka: ['Čeká na výpočet', `Zabere asi ${dlouho(z.delka * 1.3 / 60)}`, 'Spočítat zápas'], chyba: ['Výpočet se nepovedl', z.chyba, 'Zkusit znovu'], preruseno: ['Výpočet se přerušil', 'Začne znovu od začátku', 'Spočítat znovu'] }[z.stav]      // minuta záznamu se počítá 1 až 1,3 minuty
   return jiny ? [n, `Spustit půjde, až doběhne zápas ${kdy(jiny)}`, rohy] : [n, ne || p, tl('spocitat', t, true) + rohy]
 }
 function radek(z, i) {
   const kus = (vpravo, S) => `<div class="cas"><b>${kdy(z)}</b>${doba(z.delka)}</div>${listy(S)}<div class="tymy">${jmena(z)}</div><div class="prubeh"${z.stav ? '' : ' aria-hidden="true"'}>${vpravo}</div>`
   if (!z.stav) return `<a class="radek" href="${esc(z.odkaz)}" data-i="${i}" aria-label="Zápas ${kdy(z)}, ${z.skore.join(':')}">${kus(z.body.map(b => b === null ? '' : `<span class="${'ab'[b]}"></span>`).join(''), z.skore)}</a>`
   const [n, p, t] = vypocet(z)
-  return `<div class="radek pracuje" role="group" data-i="${i}" aria-label="Zápas ${kdy(z)}">${kus(`<em style="width:${z.hotovo}%"></em><p class="co">${n}</p><p class="kolik">${esc(p)}</p>`, ['', ''])}<div class="akce">${t}</div></div>`
+  return `<div class="radek pracuje" role="group" data-i="${i}" aria-label="Zápas ${kdy(z)}">${kus(`<p class="co">${n}</p><p class="kolik">${esc(p)}</p>`, ['', ''])}<div class="akce">${t}</div></div>`
 }
-// přepíše jen to, co se změnilo, aby tlačítko nezmizelo pod myší
+// počítaný zápas: listy se překlápějí a na síti je posledních pár výměn, kolik se jich vejde
+const zdroj = r => r.zdroj ? { utok: 'útok', eso: 'eso', chyba: 'chyba' }[r.zdroj] + (r.autor ? ' ' + r.autor : '') : 'neurčeno'
+const prenos = (z, i) => `<section class="prenos" data-i="${i}" aria-label="${nazev(z)}, počítá se"><header><h2>${nazev(z)}</h2><i></i><p class="kolik"></p><div class="akce"></div></header>${listy(['', ''])}<div class="pas"></div></section>`
+function preklop(x, n) {
+  const b = x.querySelector('b'), bylo = b.textContent; if (bylo === String(n)) return
+  b.textContent = n; if (bylo === '' || n < +bylo || matchMedia('(prefers-reduced-motion:reduce)').matches) return
+  const o = b.cloneNode(); o.textContent = bylo; o.ariaHidden = true; x.append(o)
+  o.animate([{ transform: 'rotateX(0)', filter: 'brightness(1)' }, { transform: 'rotateX(90deg)', filter: 'brightness(.6)' }], { duration: 450, easing: 'cubic-bezier(.45,.05,.8,.6)', fill: 'both' }).onfinish = () => o.remove()
+}
+function pocitadlo(z) {
+  const x = $('.prenos'), P = z.prubeh, p = x.querySelector('.pas'), n = Math.max(1, Math.min(8, Math.floor(p.clientWidth / 74))), S = P?.skore ?? ['', '']
+  x.style.setProperty('--p', z.hotovo + '%'); x.style.setProperty('--cifer', Math.max(1, String(Math.max(...S)).length)); p.style.setProperty('--n', n)
+  x.querySelectorAll('.cislo').forEach((c, i) => preklop(c, S[1 - i]))
+  const h = [1, 0].map(t => `<p class="jmena ${'ab'[t]}">${dvojice(z, t)}</p>`).join('') + `<p class="vysvetleni">${P?.vymen ? 'Bod v rámečku může změnit další podání' : 'Zatím žádná dohraná výměna'}</p>` +
+    (P?.body ?? []).slice(-n).map(r => `<div class="vymena"><span${r.vitez === null ? '' : ` class="${'ab'[r.vitez]}"`}><b>${r.vitez === null ? '?' : r.skore.join(':')}</b>${zdroj(r)}</span></div>`).join('')
+  if (p.dataset.h !== h) p.innerHTML = p.dataset.h = h
+}
+// přepíše jen to, co se změnilo, aby tlačítko nezmizelo pod myší; když se výpočet rozběhne nebo skončí, zápas se přestěhuje
+let nahore = -1, klikl = null
+const pocitany = () => Z.findIndex(z => z.stav === 'bezi')
 function ukaz() {
+  const i = pocitany()
+  if (i !== nahore) {
+    const co = klikl ?? document.activeElement.closest('[data-i]')?.dataset.i, byl = $('[data-i][aria-current=true]')?.dataset.i ?? 0; seznam()
+    if (i >= 0 && +co === i && !N) scrollTo({ top: 0, behavior: 'smooth' }); if (!N) kurt(i >= 0 ? i : +byl)
+    if (co !== undefined) $(`[data-i="${co}"] [data-co]`)?.focus({ preventScroll: true }); return
+  }
+  napis(); const k = $('[data-i][aria-current=true]'); if (k && !N && Z[k.dataset.i].stav) kurt(+k.dataset.i)
+}
+function napis() {
   Z.forEach((z, i) => {
     if (!z.stav) return
     const r = $(`[data-i="${i}"]`), [n, p, t] = vypocet(z), a = r.querySelector('.akce')
-    r.querySelector('em').style.width = z.hotovo + '%'; r.querySelector('.co').textContent = n; r.querySelector('.kolik').textContent = p
+    if (i === nahore) pocitadlo(z); else r.querySelector('.co').textContent = n
+    r.querySelector('.kolik').textContent = p
     if (a.dataset.t !== t) { const mel = a.contains(document.activeElement); a.innerHTML = a.dataset.t = t; if (mel) a.firstElementChild.focus() }
-    if (r.ariaCurrent === 'true') kurt(i)
   })
 }
 const VYZVA = 'Přetáhněte sem video z kamery za koncovou čarou.'
+$('#seznam').innerHTML = `<div id="pocita"></div><div class="radek novy">${listy(['', ''])}<p><strong>Nový zápas</strong><span>${VYZVA}</span></p><label class="tlacitko hlavni" style="display:grid;place-items:center;cursor:pointer">Vybrat video<input type="file" accept=".mov,.mp4,.m4v" hidden></label></div><div id="zapasy"></div>`
 function seznam() {
-  let d = ''
-  $('#seznam').innerHTML = `<div class="radek novy">${listy(['', ''])}<p><strong>Nový zápas</strong><span>${VYZVA}</span></p><label class="tlacitko hlavni" style="display:grid;place-items:center;cursor:pointer">Vybrat video<input type="file" accept=".mov,.mp4,.m4v" hidden></label></div>` +
-    Z.map((z, i) => (den(z.cas) === d ? '' : `<h2>${d = den(z.cas)}</h2>`) + radek(z, i)).join('') + (D.chyby?.length ? `<h2>Nepodařilo se načíst: ${D.chyby.map(esc).join(', ')}</h2>` : '')
+  let d = ''; nahore = pocitany(); $('#pocita').innerHTML = nahore < 0 ? '' : prenos(Z[nahore], nahore)
+  $('#zapasy').innerHTML = Z.map((z, i) => i === nahore ? '' : (den(z.cas) === d ? '' : `<h2>${d = den(z.cas)}</h2>`) + radek(z, i)).join('') + (D.chyby?.length ? `<h2>Nepodařilo se načíst: ${D.chyby.map(esc).join(', ')}</h2>` : ''); napis()
 }
 const kresliKurt = (nadpis, popis, navic) => { $('#kresba').innerHTML = `<svg viewBox="-2 -3 12 22" role="img" aria-label="${popis}"><rect width="8" height="16" fill="none" stroke="var(--lajna)" stroke-width=".09"/><path d="M-1 8H9" stroke="var(--sit)" stroke-width=".15"/><circle cx="-1" cy="8" r=".2" fill="var(--mic)"/><circle cx="9" cy="8" r=".2" fill="var(--mic)"/>${navic}</svg><div class="popis"><h2>${nadpis}</h2><p>${popis}</p></div>`; $('#rozslap').style.visibility = 'hidden' }
 // kurt vpravo patří zápasu, na kterém je myš
 function kurt(i) {
-  const z = Z[i], r = $('#rozslap').style
+  const z = Z[i], r = $('#rozslap').style, dopady = z.prubeh?.dopady ?? z.dopady
   document.querySelectorAll('[data-i]').forEach(x => x.setAttribute('aria-current', +x.dataset.i === i))
-  const kriz = z.dopady.map(d => `<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" transform="translate(${d})" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>`).join('')
-  kresliKurt(`Zápas ${z.cas ? 'v ' : ''}${kdy(z)}`, !z.stav ? `${tvar(z.body.length, 'výměna', 'výměny', 'výměn')}, ${z.dopady.length ? 'křížky jsou dopady přímo z útoku' : 'žádný dopad přímo z útoku'}` : z.stav === 'bezi' ? 'Počítá se na pozadí, stránka se dá zavřít. Počítač nechte zapnutý.' : 'Kurt se rozšlape, až bude zápas hotový',
-    !z.stav ? kriz + Object.entries(z.stred).map(([k, [x, y]]) => `<text x="${x}" y="${y}">${esc(z.jmena[k])}</text>`).join('') : '')
+  const kriz = dopady.map(d => `<path d="M-.2-.2 .2 .2M.2-.2-.2 .2" transform="translate(${d})" stroke="var(--mic)" stroke-width=".09" stroke-linecap="round"/>`).join('')
+  kresliKurt(`Zápas ${z.cas ? 'v ' : ''}${kdy(z)}`, z.prubeh?.dopady.length ? 'Křížky jsou dopady přímo z útoku. Počítač nechte zapnutý.' : !z.stav ? `${tvar(z.body.length, 'výměna', 'výměny', 'výměn')}, ${z.dopady.length ? 'křížky jsou dopady přímo z útoku' : 'žádný dopad přímo z útoku'}` : z.stav === 'bezi' ? 'Počítá se na pozadí, stránka se dá zavřít. Počítač nechte zapnutý.' : 'Kurt se rozšlape, až bude zápas hotový',
+    kriz + Object.entries(z.stred).map(([k, [x, y]]) => `<text x="${x}" y="${y}">${esc(z.jmena[k])}</text>`).join(''))
   r.webkitMaskImage = r.maskImage = `url(${z.slapano})`; r.visibility = z.stav ? 'hidden' : 'visible'
 }
 let ulozeno; try { ulozeno = localStorage.tema } catch {}      // obě stránky mají stejný vzhled, v otevřeném souboru úložiště být nemusí
@@ -175,7 +224,7 @@ const tema = t => { try { localStorage.tema = t } catch {} document.documentElem
 
 for (const k in D.pisky) $('#' + k).style.backgroundImage = `url(${D.pisky[k]})`
 document.documentElement.style.setProperty('--cifer', cifer)
-seznam(); if (Z.length) kurt(0); tema(ulozeno === 'svetly' ? 'svetly' : 'tmavy')
+seznam(); if (Z.length) kurt(Math.max(0, nahore)); tema(ulozeno === 'svetly' ? 'svetly' : 'tmavy')
 $('#tema').addEventListener('click', () => tema(document.documentElement.dataset.tema === 'tmavy' ? 'svetly' : 'tmavy'))
 for (const u of ['mouseover', 'focusin']) $('#seznam').addEventListener(u, e => { const x = e.target.closest('[data-i]'); if (x && x.ariaCurrent !== 'true') kurt(+x.dataset.i) })
 // nový zápas: záběr se bere rovnou ze souboru v tomhle počítači, na server se kopíruje až hotový s rohy
@@ -240,7 +289,7 @@ function prijmi(f) {
 function zavri() {
   if (!N) return
   posila?.abort(); posila = null; N = null; vid.removeAttribute('src'); vid.load()
-  $('.rohy').hidden = true; $('.seznam').hidden = false; vzkaz(VYZVA); $('.novy input').value = ''; if (Z.length) kurt(0); else $('#kresba').innerHTML = ''
+  $('.rohy').hidden = true; $('.seznam').hidden = false; vzkaz(VYZVA); $('.novy input').value = ''; napis(); if (Z.length) kurt(Math.max(0, nahore)); else $('#kresba').innerHTML = ''
 }
 vid.addEventListener('error', () => { if (!N) return; const j = N.jmeno; zpet(); vzkaz(`${j} se v prohlížeči nedá přehrát. V iPhonu pomůže Nastavení, Fotoaparát, Formáty, Nejkompatibilnější.`) })
 vid.addEventListener('loadedmetadata', () => {
@@ -295,14 +344,15 @@ $('#seznam').addEventListener('click', async e => {
   if (co === 'rohy') return otevri({ jmeno: z.video, soubor: null, cas: z.casrohu }, `/zapas/${z.zapas}/video`, z.roh)
   clearTimeout(casovac); potiz = null
   if (co === 'zastavit' && jiste !== z.zapas) { jiste = z.zapas; casovac = setTimeout(() => { jiste = null; ukaz() }, 6000); return ukaz() }
-  jiste = null; b.disabled = true
+  jiste = null; b.disabled = true; klikl = b.closest('[data-i]').dataset.i
   if (!await zeptej(`/zapas/${z.zapas}/${co}`, { method: 'POST' })) { potiz = z.zapas; if (!await zeptej('/stav')) ukaz() }
-  b.disabled = false
+  b.disabled = false; klikl = null
 })
 setInterval(() => { if (Z.some(z => z.stav === 'bezi')) zeptej('/stav') }, 5000)
 addEventListener('dragover', e => { e.preventDefault(); $('.novy').classList.add('nad') })
 addEventListener('dragleave', e => { if (!e.relatedTarget) $('.novy').classList.remove('nad') })
 addEventListener('drop', e => { e.preventDefault(); $('.novy').classList.remove('nad'); if (!posila) prijmi(e.dataTransfer.files[0]) })
+addEventListener('resize', () => { if (!N) napis() })
 if (location.hash) history.replaceState(0, '', '/')      // po novém načtení už vybraný soubor není
 </script>
 </body>
