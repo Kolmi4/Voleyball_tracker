@@ -17,6 +17,11 @@ def fit(t, P, m):
         e = ((A @ c - P) ** 2).sum(2) / SIG ** 2; w = m / (1 + e / 4)
     return (np.minimum(e, CAP) * m).sum(1), c / MAXL ** np.arange(3.)[:, None]
 
+@functools.lru_cache(maxsize=2000)                                         # okno dráhy se posouvá po kouskách, většina úseků už se počítala minule
+def useky_do(F, P):
+    """Ceny a koeficienty parabol, které začínají v kterémkoli bodě a končí v posledním. F (od nuly) a P jako bajty."""
+    F = np.frombuffer(F, np.int64); return fit((F - F[:len(F) - MINL + 1, None]).astype(float), np.frombuffer(P).reshape(-1, 2), np.arange(len(F)) >= np.arange(len(F) - MINL + 1)[:, None])
+
 def segments(F, P):
     """Rozdělení na paraboly s nejmenší cenou. Vrací [(první, poslední index, koeficienty)]. Přes přeskok dráhy žádná nevede, takže se každý kus mezi přeskoky řeší zvlášť."""
     M = [0, *(np.where(np.linalg.norm(np.diff(P, axis=0), axis=1) > SKOK * np.diff(F))[0] + 1).tolist(), len(F)] if len(F) else []
@@ -28,10 +33,10 @@ def kus(F, P):
     F = np.frombuffer(F, np.int64); P = np.frombuffer(P).reshape(-1, 2); n = len(F); best = np.full(n + 1, np.inf); best[0] = 0; prev = [None] * (n + 1)
     for j in range(1, n + 1):
         best[j], prev[j] = best[j-1] + 1e6, (j - 1, None)                  # bod, který do žádného úseku nejde dát (krátká nebo osamocená dráha), se vynechá
-        I = np.arange(max(0, j - MAXL), j - MINL + 1); I = I[(F[j-1] - F[I] <= MAXL) & (best[I] + LAM < best[j])] if len(I) else I
-        if not len(I): continue
-        q = np.arange(I[0], j); c, k = fit((F[q] - F[I][:, None]).astype(float), P[q], q >= I[:, None]); c += best[I] + LAM; m = c.argmin()
-        if c[m] < best[j]: best[j] = c[m]; prev[j] = (I[m], k[m])
+        i = max(0, j - MAXL, np.searchsorted(F, F[j-1] - MAXL))
+        if j - i < MINL: continue
+        c, k = useky_do((F[i:j] - F[i]).tobytes(), P[i:j].tobytes()); c = c + best[i:j-MINL+1] + LAM; m = c.argmin()
+        if c[m] < best[j]: best[j] = c[m]; prev[j] = (i + m, k[m])
     out = []; j = n
     while j > 0:
         i, k = prev[j]

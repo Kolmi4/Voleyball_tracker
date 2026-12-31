@@ -4,13 +4,13 @@ Automatické skóre a statistiky z videa beachvolejbalu. Stav: fáze 0 (ověřen
 
 ## Nový zápas jedním příkazem
     python src/zpracuj.py out/nove/<zápas>            # přesně, 1 až 1,3 minuty na minutu záznamu
-    python src/zpracuj.py out/nove/<zápas> --rychle   # menší model, stíhá zhruba skutečný čas
+    python src/zpracuj.py out/nove/<zápas> --rychle   # menší model, stíhá skutečný čas s malou rezervou
 
 Ve složce musí být `rohy.json`: `{"video": "celá cesta k videu", "cas": 15.35, "roh": [[144, 626], [1175, 614], [748, 365], [520, 367]]}`. Rohy jsou bližší levý, bližší pravý, vzdálenější pravý, vzdálenější levý, ve snímku vysokém 720, a platí pro obraz v čase `cas` (sekundy).
 - Výřezy pro detektor, pro míč a masku hráčů si odvodí z rohů (`z_rohu` v `zaber.py`). Ručně zadané hodnoty v `ZABERY` platí dál pro jednotlivé skripty níže; místo jména záběru jde do `ZABER` dát i cestu k `rohy.json`.
 - Snímky jdou z ffmpeg rovnou do paměti, na disk se nic dočasného neukládá.
 - Průběh je v `stav.json`: `{"hotovo": 0-100, "zbyva": minuty nebo null}`, při chybě `{"chyba": "věta pro uživatele"}`. `udalosti.json` vznikne až úplně nakonec.
-- Skóre během výpočtu je v `prubeh.json`: stejný tvar jako `udalosti.json`, navíc `do` = po který snímek je vyhodnocený. Výměna se v něm objeví pár sekund po svém konci. Když nejde vidět dopad, je `bod` do dalšího podání `null`.
+- Skóre během výpočtu je v `prubeh.json`: stejný tvar jako `udalosti.json`, navíc `do` = po který snímek je vyhodnocený. Zapisuje se, když se výměny změní, jinak asi jednou za 20 s. Při videu puštěném skutečnou rychlostí (IMG_8860 a konec 17minutového záznamu, `--rychle`) byl bod po viditelném dopadu zapsaný za 6 až 9 s, z toho 5 s se čeká na snímky po dopadu. Spoluhráči v posledních dvou výměnách můžou být do dalšího zápisu prohození. Když dopad vidět není, objeví se výměna později a `bod` je do dalšího podání `null`.
 - Přerušený výpočet příště naváže z `prubeh.pkl`. Po dokončení se `prubeh.json` i `prubeh.pkl` smažou, po změně rohů nebo modelu se začne znovu.
 - Umí 30, 60 a 120 snímků/s. Z rychlejšího videa bere každý druhý nebo čtvrtý, `krok` v `udalosti.json` říká kolikátý: číslo snímku ve videu = `krok` × `snimek`.
 - Běží s nízkou prioritou a nejvýš na čtyřech jádrech (`JADRA` v `zaber.py`).

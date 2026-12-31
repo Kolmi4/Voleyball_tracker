@@ -24,11 +24,16 @@ def bezi(slozka):
     """Číslo programu, který zápas právě počítá, jinak None."""
     v = cti(os.path.join(slozka, 'vypocet.json')); return v['pid'] if v and v['vznik'] and vznik(v['pid']) == v['vznik'] else None
 
+def navaze(slozka):
+    """Jestli má zápas hotové snímky, na které příští výpočet naváže. S novými rohy začne od začátku."""
+    try: return os.path.getmtime(os.path.join(slozka, 'prubeh.pkl')) >= os.path.getmtime(os.path.join(slozka, 'rohy.json'))
+    except FileNotFoundError: return False
+
 def stav(slozka):
     """Kde je výpočet zápasu, který ještě nemá výsledky: ceka, bezi, chyba, nebo preruseno, když skončil bez výsledku i bez vysvětlení."""
     s = os.path.join(slozka, 'stav.json'); b = bezi(slozka); J = cti(s); zbyva = J.get('zbyva')
     if b and zbyva is not None: zbyva = max(1, zbyva - (time.time() - os.path.getmtime(s)) / 60)      # ke konci se soubor dlouho nemění, čas ale běží
-    return dict(stav='bezi' if b else 'chyba' if 'chyba' in J else 'preruseno' if os.path.exists(os.path.join(slozka, 'vypocet.json')) else 'ceka', hotovo=J.get('hotovo', 0) if b else 0, zbyva=zbyva if b else None, chyba=J.get('chyba'))
+    return dict(navaze=navaze(slozka), stav='bezi' if b else 'chyba' if 'chyba' in J else 'preruseno' if os.path.exists(os.path.join(slozka, 'vypocet.json')) else 'ceka', hotovo=J.get('hotovo', 0) if b else 0, zbyva=zbyva if b else None, chyba=J.get('chyba'))
 
 def cekajici(koren):
     """Složky zápasů, které mají rohy kurtu, ale ještě ne výsledky."""
@@ -51,7 +56,7 @@ def odpoj(koren, slozka):
     with open(os.path.join(slozka, 'vypocet.json'), 'w') as f: json.dump(dict(pid=p.pid, vznik=vznik(p.pid)), f)
 
 def zastav(slozka):
-    """Ukončí výpočet i se vším, co spustil. Příště začne od začátku."""
+    """Ukončí výpočet i se vším, co spustil. Hotové snímky zůstanou v prubeh.pkl a příště na ně naváže."""
     if pid := bezi(slozka):
         subprocess.run(['taskkill', '/F', '/T', '/PID', str(pid)], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         for i in range(50):
