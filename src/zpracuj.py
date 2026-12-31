@@ -7,7 +7,7 @@ import os; os.environ['OPENBLAS_NUM_THREADS'] = '1'      # před numpy: víc vl�
 import ctypes, cv2, json, math, numpy as np, pickle, shutil, subprocess, sys, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 TADY = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [TADY, os.path.join(TADY, 'calibration'), os.path.join(TADY, 'tracking')]
-KUS, KROK_OSOB, ZPET, DAL = 160, 3, 152, 64      # snímků najednou; hráči se hledají jen na každém třetím; kolik snímků okolo stačí k rozhodnutí, kde hledat míč i detektorem (KUS a DAL jsou násobky ball_motion.BLOK)
+KUS, KROK_OSOB, ZPET, DAL = 40, 3, 152, 64      # snímků najednou; hráči se hledají jen na každém třetím; kolik snímků okolo stačí k rozhodnutí, kde hledat míč i detektorem (KUS a DAL jsou násobky ball_motion.BLOK)
 POSKOZENE = 'Video se nepodařilo přečíst až do konce, soubor je asi poškozený.'
 FF = ['ffmpeg', '-v', 'error', '-nostdin', '-hwaccel', 'auto']; ZMENSI = "scale=-2:'min(1080,ih)'"      # hwaccel: video rozbaluje grafická karta, a když neumí, procesor; ze 4K stačí 1080p
 
@@ -66,7 +66,7 @@ def spocitej(slozka, stav, rychle=False):
     ref = subprocess.run(FF + ['-ss', f'{max(0, cas - .9 / fps):.4f}', '-i', video, '-map', '0:v:0', '-frames:v', '1', '-vf', ZMENSI, '-c:v', 'png', '-f', 'image2pipe', '-'], stdout=subprocess.PIPE).stdout      # snímek, který byl v tom čase vidět
     if not ref: raise Chyba('Z videa nejde načíst snímek, na kterém jsou označené rohy.')
     SC = ball_motion.SC = nacti(ref).shape[0] / 720; naM = players.G @ np.diag([1/SC, 1/SC, 1]); cv2.setNumThreads(1); ses = yolox.session(vahy)
-    H, Hz, Q, D, X, C = [], [], [], {}, {}, []; okno, zac, do, hot, u = [], 0, 0, 0, 0; mic = []; t0 = time.time(); motion.init(ref)      # okno = snímky od čísla zac; do = kam jsou zadaní kandidáti na míč, hot = kam je hotový i detektor míče, u = na kolika snímcích běžel
+    H, Hz, Q, D, X, C = [], [], [], {}, {}, []; okno, zac, do, hot, u, nacteno = [], 0, 0, 0, 0, 0; mic = []; t0 = time.time(); motion.init(ref)      # okno = snímky od čísla zac; do = kam jsou zadaní kandidáti na míč, hot = kam je hotový i detektor míče, u = na kolika snímcích běžel
     zaznam, Z = prubezne.otevri(ve('prubeh.pkl'), dict(rohy=J, rychle=rychle, krok=k, SC=SC))
     for z in Z: H += list(z['H']); Hz += list(z['Hz']); Q += z['Q']; D.update(enumerate(z['D'], len(C))); X.update(enumerate(z['X'], len(C))); C += list(z['C'])
     znovu = hot = do = len(C); zac = max(0, hot - ball_motion.OKOLI) // KUS * KUS; del H[zac:], Hz[zac:], Q[zac:]; h0 = zac / celkem * .97      # znovu = snímky do něj už jsou hotové; číst se musí kousek před ním a na začátku kusu, pak vyjde totéž jako bez přerušení
@@ -76,7 +76,10 @@ def spocitej(slozka, stav, rychle=False):
     vedle = subprocess.Popen([sys.executable, '-X', 'utf8', os.path.join(TADY, 'prubezne.py'), slozka], stdin=subprocess.PIPE)      # skóre během výpočtu
     def osoby(b): im = nacti(b); L = yolox.detect(ses, im, V['vyrezy'][1:], (0,)); return L, {q[1:]: v for q in L if (v := identita.vzhled(im, q[1:])) is not None}
     def mice(b, p): return yolox.detect(ses, nacti(b), yolox.vyrez_mice(p, V['vyrezy'][:2], SC), (32,))
-    def kandidati(okno, zac, n): z = max(0, len(C) - ball_motion.OKOLI); C.extend(ball_motion.kandidati(okno[z - zac:], H[z:], len(C) - z, n - z))      # míč podle pohybu do snímku n
+    def kandidati(okno, zac, n):
+        """Míč podle pohybu do snímku n."""
+        nonlocal nacteno
+        z = max(0, len(C) - ball_motion.OKOLI); C.extend(ball_motion.kandidati(okno[z - zac:], H[z:], len(C) - z, n - z, max(0, nacteno - z))); nacteno = zac + len(okno)
     def dohledej(hotovo, okno, zac, n, kon):
         """Míč detektorem na snímcích hot až kon, kde si pohyb není jistý; hotovo = kandidáti do snímku n. Běží souběžně s dalšími kusy, ty už sahají jen na pozdější snímky."""
         nonlocal hot, u
@@ -89,12 +92,13 @@ def spocitej(slozka, stav, rychle=False):
         video = snimky(video, k, *nacti(ref).shape[:2], zac); dalsi = cteni.submit(next, video, None)      # další kus se čte předem
         while kus := dalsi.result():
             dalsi = cteni.submit(next, video, None); a = len(H); I = range(-(-max(a, znovu) // KROK_OSOB) * KROK_OSOB, a + len(kus), KROK_OSOB)
-            M = [p.submit(motion.blok, kus[i:i+motion.BLOK], np.array([H[-1], Hz[-1]]) if H else None) for i in range(0, len(kus), motion.BLOK)]
+            M = [p.submit(motion.blok, kus[i:i+10], np.array([H[-1], Hz[-1]]) if H else None) for i in range(0, len(kus), 10)]
             for i, (L, x) in zip(I, det.map(osoby, [kus[i - a] for i in I])): D[i], X[i] = L, x
             r = sum((m.result() for m in M), []); h = motion.dopln([np.array([H[-1], Hz[-1]]) if H else np.array([np.eye(3)] * 2)] + [q[0] for q in r])[0][1:]; H += list(h[:, 0]); Hz += list(h[:, 1]); Q += [q[1] for q in r]
             for i in I: X[i] = {b: X[i][b] for _, b in players.na_kurtu(D[i], naM @ Hz[i], SC) if b in X[i]}      # vzhled jen u těch, kdo můžou být hráči
-            while len(mic) > 1: mic.pop(0).result()                          # nejvýš dva rozdělané kusy, ať snímky nezaplní paměť
-            z = max(0, min(hot, do - ball_motion.OKOLI)); okno = (okno + kus)[z - zac:]; zac = z; do = max(do, len(H) - ball_motion.OKOLI); mic.append(sit.submit(dohledej, bok.submit(kandidati, okno, zac, do), okno, zac, do, do - DAL)); h = min(1, len(H) / celkem) * .97; stav(100 * h, (time.time() - t0) * (1 - h) / (h - h0) / 60 if a else None)
+            while len(mic) > 4: mic.pop(0).result()                          # nejvýš pět rozdělaných kusů, ať snímky nezaplní paměť
+            z = max(0, min(hot, do - ball_motion.OKOLI)); okno = (okno + kus)[z - zac:]; zac = z; do = max(do, len(H) - ball_motion.OKOLI); h = min(1, len(H) / celkem) * .97; stav(100 * h, (time.time() - t0) * (1 - h) / (h - h0) / 60 if a else None)
+            if do: mic.append(sit.submit(dohledej, bok.submit(kandidati, okno, zac, do), okno, zac, do, do - DAL))
         if not H: raise Chyba('Ve videu není žádný obraz.')
         mic.append(sit.submit(dohledej, bok.submit(kandidati, okno, zac, len(H)), okno, zac, len(H), len(H))); [m.result() for m in mic]
     print(f'průchod videem {time.time() - t0:.0f} s, detektor míče na {u / len(H):.0%} snímků', flush=True); H, Hz, C = np.array(H), np.array(Hz), np.array(C, np.float64)

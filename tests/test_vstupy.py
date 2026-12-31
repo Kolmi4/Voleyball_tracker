@@ -9,8 +9,8 @@ from skoky import najdi
 from players import G, bez_casti
 from zaber import ZABERY, nacti, z_rohu
 from zpracuj import Chyba, krok, po_kusech
-from prubezne import KLID, hotove, otevri, pis, zaznamy
-import ball_motion, io, identita, motion, players, yolox
+from prubezne import DOPAD, KLID, hotove, otevri, pis, zaznamy
+import ball_motion, io, identita, motion, players, prubezne, yolox
 
 def test_kratka_draha():
     for n in range(5): assert segments(np.arange(n), np.zeros((n, 2))) == []
@@ -53,8 +53,13 @@ def test_kandidati_po_kusech():
     g = np.random.default_rng(5); pozadi = cv2.GaussianBlur(g.integers(0, 256, (720, 1280, 3), np.uint8), (0, 0), 4); I = []
     for i in range(120): im = pozadi.copy(); cv2.circle(im, (420 + 4 * i, 300), 6, (255, 255, 255), -1); I.append(cv2.imencode('.png', im)[1].tobytes())
     ball_motion.SC = 1.; H = [np.eye(3)] * 120; O = ball_motion.OKOLI; vse = np.array(ball_motion.kandidati(I, H, 0, 120)); b = 56      # stejná místa vyjdou z celého videa i po kusech
-    kusy = ball_motion.kandidati(I[:b + O], H[:b + O], 0, b) + ball_motion.kandidati(I[b - O:], H[b - O:], O, 120 - b + O); assert np.array_equal(vse, np.array(kusy))
+    kusy = ball_motion.kandidati(I[:b + O], H[:b + O], 0, b) + ball_motion.kandidati([None] * 2 * O + I[b + O:], H[b - O:], O, 120 - b + O, 2 * O); assert np.array_equal(vse, np.array(kusy))      # společné snímky se podruhé nečtou
     assert np.abs(vse[:, 0, :2] - [[420 + 4 * i, 300] for i in range(120)]).max() < 3
+
+def test_filtry_mice():
+    D = np.random.default_rng(6).random((97, 130), np.float32) * 60; a = np.max([cv2.filter2D(D, -1, j) for j in ball_motion.jadra(.75)], 0); assert np.abs(a - ball_motion.nejlepsi(D, .75)).max() < 1e-4
+    x = np.array([-5, -3, -2, -1, 1]); y = np.array([3., 1, 4, 1, 5])
+    for n, st in ((4, 1), (5, 2)): assert abs(ball_motion.vahy(tuple(x[:n].tolist())) @ y[:n] - np.polyval(np.polyfit(x[:n], y[:n], st), 0)) < 1e-9
 
 def test_vyrez_mice():
     T = [(0, 0, 600), (0, 120, 600)]; assert yolox.vyrez_mice((450, 150), T, 1.5) == T[:1] and yolox.vyrez_mice((450, 900), T, 1.5) == T[1:] and yolox.vyrez_mice((450, 1070), T, 1.5) == T and yolox.vyrez_mice(None, T, 1.5) == T
@@ -117,9 +122,16 @@ def test_navazani_vypoctu():
         f, Z = otevri(c, 'zápas'); f.close(); assert Z == [[1], [2], [4]]; f, Z = otevri(c, 'jiné rohy'); f.close(); assert Z == [] and otevri(c, 'zápas')[0].close() is None
 
 def test_rozehrana_vymena():
-    a, b, c = (dict(zacatek=z, konec=z + 100, bod=None) for z in (0, 300, 600)); d = dict(surove=[a, b, c], vymeny=[a, b | dict(bod='A'), c])
+    a, b, c = (dict(zacatek=z, konec=z + 100, bod=None, dopad=None) for z in (0, 300, 600)); d = dict(surove=[a, b, c], vymeny=[a, b | dict(bod='A'), c])
     q = hotove(d, 700 + KLID - 1); assert q['vymeny'] == d['vymeny'][:2] and q['surove'] == [a, b | dict(bod='A')]      # třetí ještě běží, ale její podání už určilo vítěze druhé
+    s = [c | dict(dopad=[4., 2.])]; s = dict(surove=s, vymeny=s); assert hotove(s, 700 + DOPAD) == s and hotove(s, 700 + DOPAD - 1)['vymeny'] == []      # po dopadu se čeká míň
     assert hotove(d, 700 + KLID) == d and hotove(dict(surove=[], vymeny=[]), 9) == dict(surove=[], vymeny=[]) and hotove(dict(surove=[c], vymeny=[c]), 700) == dict(surove=[], vymeny=[])
+
+def test_doplneni_vymen():
+    v = lambda z, bod=None: dict(zacatek=z, konec=z + 100, bod=bod); u = lambda *V: dict(udalosti=[dict(snimek=r['zacatek']) for r in V], vymeny=list(V), surove=list(V)); P = prubezne.Prubeh(1.); od = []
+    P.hotove = lambda R, o: od.append(o) or u(*[r for r in V if r['zacatek'] >= o])      # vyhodnocení jen od snímku o
+    V = [v(0)]; assert P.dopln()['vymeny'] == V and P.dopln() is None; V = [v(0, 'A'), v(300)]; assert P.dopln()['vymeny'] == V
+    V = [v(0, 'A'), v(300, 'B'), v(600)]; P.dopln(); assert P.dopln() is None and od == [0, 0, 0, 101, 401] and {k: P.cele[k] for k in u()} == u(*V)
 
 def test_sledovani_po_castech():
     g = np.random.default_rng(4); im = lambda x, y: cv2.perspectiveTransform(np.float64([[[x, y]]]), np.linalg.inv(G))[0, 0]; H = [np.eye(3)] * 60

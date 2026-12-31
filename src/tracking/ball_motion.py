@@ -2,7 +2,7 @@
 1) snímky stabilizované do reference, 2) rozdíl proti mediánu okolních snímků,
 3) kandidáti = kompaktní kruhové skvrny, 4) nejhladší dráha přes kandidáty (Viterbi 2. řádu),
 5) vyřazení bodů, které neleží na lokální parabole."""
-import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import JADRA, V, nacti
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from zaber import V, nacti
 import cv2, functools, numpy as np, pickle
 from multiprocessing.pool import ThreadPool as Pool    # vlákna: snímky jsou sdílené i na Windows, kde procesy globální S nevidí
 X0, Y0, W, HH = V['mic']      # výřez; všechny rozměry v 1280x720, SC je převádí na skutečné rozlišení
@@ -10,6 +10,7 @@ SC = 1.0
 BLOK, OKOLI = 8, 48      # snímků se společným pozadím; snímky okolo potřebné pro pozadí
 K = 16      # nehybné ostré hrany v pozadí umí zabrat i šest míst, s osmi se skutečný míč někdy nevešel
 VMAX = 80      # nejvyšší běžná rychlost míče na snímek v 1280x720; těsně u kamery má prudký útok přes 70
+S = []      # naposled načtené snímky, viz kandidati
 ODCH = .2      # povolená odchylka od paraboly jako podíl rychlosti: míč letící ke kameře se v obraze zvětšuje a zrychluje
 
 def load(a):
@@ -27,6 +28,18 @@ def jadra(sc):
     return J
 
 @functools.cache
+def spektra(sc, h, w):
+    """Filtry pro obraz h x w ve frekvencích: (okraj, rozměry s okrajem, spektra)."""
+    o = len(jadra(sc)[-1]) // 2; h, w = (cv2.getOptimalDFTSize(n + 2 * o) for n in (h, w)); A = []
+    for j in jadra(sc): B = np.zeros((h, w), np.float32); B[:len(j), :len(j)] = j; A.append(cv2.dft(np.roll(B, (-(len(j) // 2),) * 2, (0, 1))))
+    return o, h, w, A
+
+def nejlepsi(D, sc):
+    """Největší skóre ze všech filtrů v každém bodě. Totéž co cv2.filter2D pro každý zvlášť, ale dvakrát rychleji: obraz se do frekvencí převádí jen jednou."""
+    o, h, w, A = spektra(sc, *D.shape); F = cv2.dft(cv2.copyMakeBorder(D, o, h - o - D.shape[0], o, w - o - D.shape[1], cv2.BORDER_REFLECT_101))
+    return functools.reduce(cv2.max, (cv2.idft(cv2.mulSpectrums(F, a, 0), flags=cv2.DFT_SCALE | cv2.DFT_REAL_OUTPUT)[o:o+D.shape[0], o:o+D.shape[1]] for a in A))
+
+@functools.cache
 def posunuta(sc, w):
     """Filtry posunuté na všechna místa do w bodů od středu výřezu, každý jako sloupec: skóre všech míst je pak jeden součin matic. Vrací (w, půlka výřezu, filtry)."""
     m = len(jadra(sc)[-1]) // 2 + w; A = []
@@ -35,21 +48,21 @@ def posunuta(sc, w):
     return w, m, np.array(A).T
 
 def median(I):
-    """Totéž co np.median(I, axis=0), asi 10x rychleji: třídění výměnami přes celé snímky."""
-    I = list(I); n = len(I)
-    for r in range(n):
-        for j in range(r % 2, n - 1, 2): I[j], I[j+1] = cv2.min(I[j], I[j+1]), cv2.max(I[j], I[j+1])
+    """Totéž co np.median(I, axis=0), asi 20x rychleji: třídění sousedů přes celé obrazy, všechny dvojice najednou."""
+    I = np.array(I); n = len(I)
+    for r in range(n): a, b = I[r % 2:n - 1:2], I[r % 2 + 1::2]; m = np.minimum(a, b); np.maximum(a, b, out=b); a[...] = m
     return (I[(n - 1) // 2].astype(np.float32) + I[n // 2]) / 2
 
 def pozadi(b):
-    """Obraz bez míče společný pro BLOK snímků od čísla b: medián snímků aspoň 8 daleko od každého z nich."""
-    s = b + BLOK // 2; return cv2.convertScaleAbs(median(S[s + d] for d in (-44, -36, -28, -20, -12, 12, 20, 28, 36, 44) if 0 <= s + d < len(S)))
+    """Obraz bez míče společný pro BLOK snímků od čísla b: medián snímků aspoň 8 daleko od každého z nich. Po pruzích, které se vejdou do mezipaměti procesoru, je několikrát rychlejší."""
+    s = b + BLOK // 2; I = [S[s + d] for d in (-44, -36, -28, -20, -12, 12, 20, 28, 36, 44) if 0 <= s + d < len(S)]
+    return cv2.convertScaleAbs(np.concatenate([median([i[y:y+64] for i in I]) for y in range(0, len(I[0]), 64)]))
 
 def cand(t):
     k = 2 * round(SC) + 1; b, g, r = cv2.split(cv2.absdiff(S[t], BG[t // BLOK])); D = cv2.GaussianBlur(cv2.max(cv2.max(b, g), r).astype(np.float32), (k, k), 0)
     D = cv2.min(D, 60)                            # kontrast nad 60 už nepřidává jistotu
     # nadějná místa ve zmenšeném obrazu, skóre a poloha pak přesně v okolí každého z nich
-    z = SC / .75; best = np.max([cv2.filter2D(q, -1, j) for q in [cv2.resize(D, None, fx=1/z, fy=1/z, interpolation=cv2.INTER_AREA)] for j in jadra(.75)], 0)
+    z = SC / .75; best = nejlepsi(cv2.resize(D, None, fx=1/z, fy=1/z, interpolation=cv2.INTER_AREA), .75)
     w, m, J = posunuta(SC, int(np.ceil(2 * z))); E = cv2.copyMakeBorder(D, m, m, m, m, cv2.BORDER_REFLECT_101); L, C, out = [], [], []
     for _ in range(K + 8):
         _, _, _, (x, y) = cv2.minMaxLoc(best); cv2.circle(best, (x, y), round(9 * .75), -1e9, -1)
@@ -73,16 +86,19 @@ def link(C):
     for b in B[::-1]: path.append(b[path[-1], path[-2]])
     return np.array(path[::-1])
 
+@functools.cache
+def vahy(i):
+    """Váhy bodů v časech i: jejich součet dá hodnotu vyrovnané paraboly (ze čtyř bodů přímky) v čase 0."""
+    return np.linalg.pinv(np.vander(i, 3 if len(i) > 4 else 2))[-1]
+
 def track(C, smin=0):
     C = C / (SC, SC, 1)                           # dráha se hodnotí v 1280x720
     p = link(C); T = C[np.arange(len(C)), p]; ok = T[:, 2] > smin; keep = ok.copy()
-    for t in np.where(ok)[0]:                     # parabola v okně před / kolem / za bodem
+    for t in np.where(ok)[0].tolist():            # parabola v okně před / kolem / za bodem
         best = 99
         for a, b in ((-6, 1), (-3, 4), (0, 7)):
-            i = np.array([u for u in range(max(0, t+a), min(len(T), t+b)) if ok[u] and u != t])
-            if len(i) >= 4:
-                e = [abs(np.polyval(np.polyfit(i - t, T[i, d], 2 if len(i) > 4 else 1), 0) - T[t, d]) for d in (0, 1)]
-                best = min(best, np.hypot(*e))
+            i = [u for u in range(max(0, t+a), min(len(T), t+b)) if ok[u] and u != t]
+            if len(i) >= 4: best = min(best, np.hypot(*(vahy(tuple(u - t for u in i)) @ T[i, :2] - T[t, :2])))
         v = np.hypot(*(T[t, :2] - T[t-1, :2])) if t and ok[t-1] else 0
         keep[t] = best < (max(6, ODCH * v) if v < VMAX else 6)
     return T * (SC, SC, 1), keep
@@ -106,10 +122,11 @@ def demote(C, H, a, yolox):
         if v[i-1] and v[i+1] and not v[i] and np.hypot(*(E[i+1, 0, :2] - m)) < VMAX * SC and not ((np.linalg.norm(C[i, :, :2] - m, axis=1) < 15 * SC) & (C[i, :, 2] > 0)).any(): E[i, 0] = (*m, 10)
     return np.concatenate([C, E], 1)
 
-def kandidati(snimky, H, od, do):
-    """Kandidáti snímků od-do (bez do). Okolo má být v seznamu OKOLI snímků navíc pro medián a začátek má být násobek BLOK, ať vyjde totéž i po kusech."""
+def kandidati(snimky, H, od, do, hotovo=0):
+    """Kandidáti snímků od-do (bez do). Okolo má být v seznamu OKOLI snímků navíc pro medián a začátek má být násobek BLOK, ať vyjde totéž i po kusech.
+    hotovo = kolik snímků ze začátku seznamu bylo na konci toho minulého, ty se znovu nenačítají. Víc než dvě vlákna práci neurychlí, jen se navzájem brzdí."""
     global S, BG
-    with Pool(JADRA) as p: S = p.map(load, zip(snimky, H)); BG = [None] * (od // BLOK) + p.map(pozadi, range(od // BLOK * BLOK, do, BLOK)); return p.map(cand, range(od, do))
+    with Pool(2) as p: S = S[len(S) - hotovo:] + p.map(load, zip(snimky[hotovo:], H[hotovo:])); BG = [None] * (od // BLOK) + p.map(pozadi, range(od // BLOK * BLOK, do, BLOK)); return p.map(cand, range(od, do))
 
 def nejiste(C, H, osoby):
     """Snímky, kde má míč hledat i detektor: do vteřiny od letu, ale samotný pohyb ho tam nemá jistý. C, H a osoby pro stejný úsek od snímku 0.
