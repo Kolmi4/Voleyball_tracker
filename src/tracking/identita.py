@@ -19,20 +19,12 @@ def vzhledy(R, slozka):
         im = nacti(f'{slozka}/{f:05d}.jpg'); return f, {k: v for k, (b, _) in R[f].items() if (v := vzhled(im, b)) is not None}
     with ThreadPoolExecutor(4) as ex: return dict(ex.map(one, R))
 
-def iou(a, b):
-    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]); h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
-    i = max(0, w) * max(0, h); return i / (a[2] * a[3] + b[2] * b[3] - i)
-
 def navaznost(R, fs, ids):
     """Cena, když si dvojice snímků ponechá / změní stav: stejný rámeček má patřit stejnému hráči."""
-    T = np.zeros((len(fs), 2))
-    for i in range(1, len(fs)):
-        a, b = R[fs[i-1]], R[fs[i]]
-        if fs[i] - fs[i-1] > 5: continue
-        for k in ids:
-            if k not in b: continue
-            m = max((q for q in ids if q in a), key=lambda q: iou(a[q][0], b[k][0]), default=None)
-            if m and iou(a[m][0], b[k][0]) > .3: T[i, int(m == k)] = SWITCH      # stejné označení = změna stavu se platí, jiné = platí se ponechání
+    B = np.array([[R[f][k][0][:4] if k in R[f] else (0, 0, 0, 0) for k in ids] for f in fs], float); a, b = B[:-1, :, None], B[1:, None]      # a[snímek, kdo předtím, 1], b[snímek, 1, kdo teď]
+    w, h = (np.maximum(0, np.minimum(a[..., i] + a[..., i+2], b[..., i] + b[..., i+2]) - np.maximum(a[..., i], b[..., i])) for i in (0, 1))
+    p = w * h; p = p / np.maximum(1e-9, a[..., 2] * a[..., 3] + b[..., 2] * b[..., 3] - p); m = p.argmax(1); ok = (p.max(1) > .3) & (np.diff(fs)[:, None] <= 5); T = np.zeros((len(fs), 2))
+    for j, stejny in enumerate((m != [0, 1], m == [0, 1])): T[1:, j] = SWITCH * (ok & stejny).any(1)      # stejné označení = změna stavu se platí, jiné = platí se ponechání
     return T
 
 def prohozeni(X, R, ids):
