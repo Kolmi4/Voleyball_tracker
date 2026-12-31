@@ -38,7 +38,7 @@ function pas() {
 let ulozeno; try { ulozeno = localStorage.tema } catch {}      // všechny stránky mají stejný vzhled, v otevřeném souboru úložiště být nemusí
 const tema = t => { try { localStorage.tema = t } catch {} document.documentElement.dataset.tema = t; $('#tema').textContent = t === 'tmavy' ? 'Světlý vzhled' : 'Tmavý vzhled' }
 const vzhled = ulozeno === 'svetly' ? 'svetly' : 'tmavy', prepniVzhled = () => tema(document.documentElement.dataset.tema === 'tmavy' ? 'svetly' : 'tmavy')
-for (const k in D.pisky) $('#' + k).style.backgroundImage = `url(${D.pisky[k]})`
+for (const k in D?.pisky) $('#' + k).style.backgroundImage = `url(${D.pisky[k]})`
 
 // stránka jezdí po částech: z první obrazovky kousek kolečkem a sjede přesně na začátek statistik, zpátky stejně; delší část se uvnitř roluje normálně
 let jede = 0, dojel = 0, minule = 0

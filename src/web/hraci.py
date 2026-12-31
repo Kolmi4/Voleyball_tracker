@@ -2,8 +2,7 @@
 Čísla se berou z hotových zápasů, tady se jen rozdělí podle jmen. Sčítá je až stránka."""
 import functools, json, numpy as np, pickle
 from zapas import cely_zapas, maska, na_hriste, polohy, slapano, teplo
-
-def klic(jmeno): return ' '.join(jmeno.split()).casefold()                 # „Petr“ a „petr “ je jeden člověk
+from zebricek import klic
 
 @functools.lru_cache(256)
 def drahy(udalosti, players, zmeneno):

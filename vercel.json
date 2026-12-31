@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "regions": ["fra1"],
+  "functions": { "api/index.py": { "excludeFiles": "{data,tests}/**" } },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}

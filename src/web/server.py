@@ -1,11 +1,10 @@
-"""Stránka počítadla pro tenhle počítač, s --wifi i pro ostatní zařízení v domácí síti: seznam zápasů, stránka každého z nich hráči přes všechny zápasy a žebříček s generátorem týmů (zebricek.py). Skládá je z hotových výsledků out/nove/<zápas>/ a videí data/raw/. Zapisuje jména hráčů, opravy skóre a rohy kurtu do out/nove/<zápas>/jmena.json, opravy.json a rohy.json a nové video do data/raw/ nebo do složky --videa, třeba na větším disku. Nový zápas umí i spočítat, viz vypocet.py.
+"""Stránka počítadla pro tenhle počítač, s --wifi i pro ostatní zařízení v domácí síti: seznam zápasů, stránka každého z nich a hráči přes všechny zápasy. Žebříček s generátorem týmů běží na internetu (api/index.py), odsud na něj vede jen odkaz. Skládá je z hotových výsledků out/nove/<zápas>/ a videí data/raw/. Zapisuje jména hráčů, opravy skóre a rohy kurtu do out/nove/<zápas>/jmena.json, opravy.json a rohy.json a nové video do data/raw/ nebo do složky --videa, třeba na větším disku. Nový zápas umí i spočítat, viz vypocet.py.
 Použití: server.py [--data složka projektu s out a data] [--port 8765] [--wifi] [--videa složka pro nová videa]"""
 import argparse, cv2, functools, glob, ipaddress, json, numpy as np, os, pickle, re, shutil, socket, threading, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 from zapas import ID, TADY, data, hodnoceni, mic, pisky, polohy, primo, vloz
 from hraci import drahy, hraci
-from zebricek import PRAZDNO, ZMENY, Chyba, Stare, zmen
 from novy import PRIPONY, REZERVA, slozka, uloz_video, zkontroluj_rohy
 from opravy import opravene, zkontroluj
 from statistiky import FPS, rychlosti
@@ -123,9 +122,8 @@ def lide(koren, Z, chyby):
     return vloz('hraci.html', dict(hraci=H, chybi=chybi, chyby=chyby, pisky=pisky()))
 
 def zebricek(koren):
-    """Ručně zapsané zápasy a hráči žebříčku. Poškozený soubor vyhodí chybu, aby se nepřepsal prázdným."""
-    p = os.path.join(koren, 'out', 'zebricek.json')
-    return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else PRAZDNO
+    """Adresa žebříčku na internetu, nebo None. Je mimo git, aby ji na veřejném GitHubu nikdo nehledal."""
+    p = os.path.join(koren, 'out', 'zebricek_adresa.txt'); m = os.path.exists(p) and re.fullmatch(r'https://[^\s#]+', open(p, encoding='utf-8-sig').read().strip()); return m[0] if m else None
 
 class Stranka(BaseHTTPRequestHandler):
     zamek = threading.Lock()                                               # stejný zápas se nepočítá dvakrát najednou
@@ -162,21 +160,11 @@ class Stranka(BaseHTTPRequestHandler):
                 else: spust(self.server.koren, S[n])
         except OSError: traceback.print_exc(); return self.send_error(500)
         self.stavy()
-    def zmena(self, co):
-        """Uloží změnu žebříčku a vrátí nová data. Co se uložit nesmí, vrátí jako větu pro uživatele."""
-        try:
-            J = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 100000)))
-            with self.zamek: D = zmen(zebricek(self.server.koren), co, J); uloz(os.path.join(self.server.koren, 'out', 'zebricek.json'), D)
-        except Chyba as e: return self.odpovez(str(e).encode(), 'text/plain; charset=utf-8', 409 if isinstance(e, Stare) else 400)
-        except (ValueError, KeyError, TypeError, AttributeError): return self.send_error(400)
-        except OSError: traceback.print_exc(); return self.send_error(507)
-        self.odpovez(json.dumps(D, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
     def do_POST(self):
         """Uloží nový zápas, jména hráčů nebo opravy skóre, případně spustí či zastaví výpočet. Prázdné jméno se neuloží a hráč zůstane jako A1 až B2. Po opravě vrátí přepočítaný zápas."""
         if not self.domaci() or self.headers.get('Origin') != f"http://{self.headers['Host']}": return self.send_error(403)      # jen formulář z téhle stránky
         if self.path.startswith('/novy?'): return self.novy(self.server.koren, self.path[6:])
         c = self.path.strip('/').split('/')
-        if len(c) == 2 and c[0] == 'zebricek' and c[1] in ZMENY: return self.zmena(c[1])
         if len(c) == 3 and c[0] == 'zapas' and c[2] in ('spocitat', 'zastavit'): return self.vypocet(c[1], c[2])
         S = soubory(self.server.koren)
         if len(c) != 3 or c[0] != 'zapas' or c[2] not in ('jmena', 'opravy') or c[1] not in S: return self.send_error(404)
@@ -209,9 +197,10 @@ class Stranka(BaseHTTPRequestHandler):
         if not self.domaci(): return self.send_error(403)
         c = self.path.split('?')[0].strip('/').split('/'); h = None
         if c == ['stav']: return self.stavy()
-        if c == ['zebricek']: return self.odpovez(vloz('zebricek.html', zebricek(self.server.koren)).encode(), 'text/html; charset=utf-8')
-        if c == ['zebricek.js']: return self.odpovez(open(os.path.join(TADY, 'zebricek.js'), 'rb').read(), 'text/javascript; charset=utf-8')
-        if c == ['zebricek', 'data']: return self.odpovez(json.dumps(zebricek(self.server.koren), ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+        if c == ['zebricek']:
+            a = zebricek(self.server.koren)
+            if a: self.send_response(302); self.send_header('Location', a); self.send_header('Content-Length', '0'); return self.end_headers()
+            return self.odpovez('Žebříček běží na internetu, jen tu ještě není uložená jeho adresa. Patří do souboru out/zebricek_adresa.txt.'.encode(), 'text/plain; charset=utf-8', 404)
         if len(c) == 3 and c[0] == 'zapas' and c[2] == 'video':
             f = c[1] in os.listdir(os.path.join(self.server.koren, 'out', 'nove')) and najdi_film(self.server.koren, c[1]); return self.video(f) if f else self.send_error(404)
         with self.zamek:
