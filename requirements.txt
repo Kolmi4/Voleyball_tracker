@@ -1,0 +1,2 @@
+# jen pro žebříček na internetu (api/index.py), instaluje si je Vercel; závislosti výpočtu z videa jsou v README
+psycopg[binary]>=3.2,<4

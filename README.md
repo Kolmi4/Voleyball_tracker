@@ -142,12 +142,35 @@ IMG_8860 je tímto použité, další úpravy potřebují nové testovací video
 - Rychlost míče také ne. Na IMG_8861 a IMG_8860 vychází podání 32 až 45 km/h a útoky 10 až 40 km/h, vždy průměr za celý let.
 
 ## Žebříček a generátor týmů
-    python src/web/server.py --wifi      # adresu pro telefon na stejné wifi vypíše, žebříček je na /zebricek
-    node --test tests/test_zebricek.mjs      # rating a generátor
-    python tests/test_zebricek.py      # ukládání a server
+Běží na internetu, aby u kurtu fungoval i s vypnutým počítačem: stránka na Vercelu, data v databázi Neon (Postgres).
+
+    python api/index.py                    # zkouška na tomhle počítači, data jen v paměti
+    node --test tests/test_zebricek.mjs    # rating a generátor
+    python tests/test_zebricek.py          # ukládání, přihlášení a server
 
 - `src/web/zebricek.js` počítá rating a sestavuje bloky, o stránce a uložení nic neví. Všechny konstanty jsou nahoře v `LADENI`.
-- `src/web/zebricek.py` hlídá, co se smí uložit. Data jsou v `out/zebricek.json`, do gitu nejdou, protože jsou v nich jména. Rating se neukládá, počítá se vždycky znovu ze všech zápasů.
+- `src/web/zebricek.py` hlídá, co se smí uložit. Do databáze zapisuje jen `api/index.py` a vždycky přes tahle pravidla. Rating se neukládá, počítá se znovu ze všech zápasů.
 - Každé uložení posílá číslo verze, ze které vycházelo. Když mezitím uložil někdo jiný, server změnu odmítne a stránka načte nová data.
+- Každé uložení je v tabulce `zebricek` nový řádek a staré zůstávají, takže se dá vrátit, viz níže.
 - Pole `zdroj` u zápasu je `manual` nebo `video`. Zápis z videa ještě není napojený.
-- Stránka běží jen se zapnutým počítačem. Při přesunu na internet se v `zebricek.html` mění jen funkce `nacti` a `posli`.
+- Bez hesla se ukáže jen zamčená obrazovka. Telefon si místo hesla pamatuje otisk v cookie, změna hesla odhlásí všechny. Dokud heslo není nastavené nebo má pod 16 znaků, je zavřeno pro každého.
+- Jména, data, adresa ani heslo do gitu nepatří.
+
+### Nasazení
+1. Na [vercel.com](https://vercel.com) **Add New → Project** a vybrat tenhle repozitář. Nic se nenastavuje, vše je ve `vercel.json`. Každé sloučení do `main` se pak nasadí samo.
+2. V projektu **Storage → Create Database → Neon**: oblast Frankfurt, tarif Free, předponu proměnných nechat prázdnou, připojit jen k prostředí Production. Proměnná `DATABASE_URL` se přidá sama a tabulka vznikne při prvním otevření.
+3. Vymyslet heslo příkazem `python -c "import secrets; print(secrets.token_hex(12))"` a uložit ho v **Settings → Environment Variables** jako `ZEBRICEK_HESLO`, jen pro Production.
+4. **Deployments → poslední nasazení → Redeploy**, teprve tím se proměnné projeví.
+5. Partě poslat odkaz `https://ADRESA/zebricek#klic=HESLO`. Heslo za `#` prohlížeč na server v adrese neposílá a stránka ho z ní hned smaže.
+6. Adresu bez hesla (`https://ADRESA/zebricek`) uložit na domácím počítači do `out/zebricek_adresa.txt`, aby na ni vedl odkaz Žebříček z ostatních stránek.
+
+Změna hesla: přepsat `ZEBRICEK_HESLO`, znovu **Redeploy** a poslat nový odkaz.
+
+### Vrácení starší verze a přenos dat
+V Neonu v **SQL Editoru**. Verze a kdy vznikly: `select verze, ulozeno from zebricek order by verze desc limit 50`. Návrat ke stavu z verze 120 (nic se nesmaže, uloží se jako nejnovější):
+
+    insert into zebricek (verze, data) select m, jsonb_set(data, '{verze}', to_jsonb(m)) from zebricek, (select max(verze) + 1 as m from zebricek) x where verze = 120;
+
+Data ze starého souboru `out/zebricek.json` se do prázdné tabulky přenesou jednou, místo teček patří obsah souboru:
+
+    insert into zebricek (verze, data) select (d->>'verze')::int, d from (select $json$...$json$::jsonb as d) x;

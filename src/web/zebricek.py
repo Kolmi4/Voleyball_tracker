@@ -1,13 +1,14 @@
 """Uložená data žebříčku: hráči, hrací dny a ručně zapsané zápasy. Tady se jen hlídá, co se smí uložit; rating a týmy počítá zebricek.js.
-Každá změna dostane data a vrátí nová, na disk je zapisuje až server.py do out/zebricek.json (ta složka není v gitu, jména tedy nejdou na internet)."""
+Každá změna dostane data a vrátí nová, do databáze je zapisuje až api/index.py. V gitu žádná data ani jména nejsou."""
 from datetime import date
-from hraci import klic
 
 PRAZDNO = dict(verze=0, hraci=[], dny=[], zapasy=[])
+ZMENENO = 'Mezitím to změnil někdo jiný. Zkontrolujte údaje a uložte je znovu.'
 
 class Chyba(ValueError): """Věta pro uživatele."""
 class Stare(Chyba): """Mezitím data změnil někdo jiný."""
 
+def klic(jmeno): return ' '.join(jmeno.split()).casefold()                 # „Petr“ a „petr “ je jeden člověk
 def cele(x, do): return type(x) is int and 0 <= x <= do                    # True a False nejsou čísla
 def dalsi(X): return max((x['id'] for x in X), default=0) + 1
 
@@ -53,5 +54,5 @@ ZMENY = dict(hrac=hrac, den=den, zapas=zapas, smazat=smazat)
 
 def zmen(D, co, J):
     """Nová data po změně. J['verze'] říká, z čeho uživatel vycházel, aby si dva telefony nepřepsaly zápis nebo neuložily stejný zápas dvakrát."""
-    if J['verze'] != D['verze']: raise Stare('Mezitím to změnil někdo jiný. Zkontrolujte údaje a uložte je znovu.')
+    if J['verze'] != D['verze']: raise Stare(ZMENENO)
     return ZMENY[co](D, J) | dict(verze=D['verze'] + 1)
